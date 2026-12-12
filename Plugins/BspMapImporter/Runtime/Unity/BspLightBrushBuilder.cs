@@ -178,7 +178,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 light.color = c.Color;
                 light.shadows = LightShadows.None;
 
-                float normalizedPower = Mathf.Clamp(c.RawIntensity / 255f, 0.25f, 5.0f);
+                float normalizedPower = Mathf.Clamp(c.MaxRawIntensity / 255f, 0.25f, 5.0f);
                 float areaBoost = Mathf.Sqrt(Mathf.Clamp(c.TotalArea, 0.15f, 12.0f));
                 light.intensity = Mathf.Clamp(normalizedPower * areaBoost * 0.85f * intensityMul, 0.35f, 4.0f * intensityMul);
                 light.range = Mathf.Clamp(4.5f + normalizedPower * 4.5f * Mathf.Pow(Mathf.Clamp(c.TotalArea, 0.25f, 8.0f), 0.25f), 4.0f, 22.0f);
