@@ -35,6 +35,17 @@ namespace HalfLifeTools.BspMapImporter.Unity
         [Tooltip("Collider behavior for func_illusionary brush entities (Solid adds a MeshCollider, Trigger allows pass-through with hit/trigger detection, None adds no collider).")]
         public BspIllusionaryColliderMode illusionaryColliderMode = BspIllusionaryColliderMode.Solid;
 
+        [Header("Occlusion Culling & Map Splitting")]
+        [Tooltip("Splits world geometry into spatial 3D chunks so Unity Occlusion Culling and frustum culling can cull unseen rooms and corridors.")]
+        public bool splitWorldForOcclusionCulling = true;
+
+        [Tooltip("Size of each spatial world chunk in Unity meters (smaller = finer occlusion culling, larger = fewer draw calls). Default 16m.")]
+        [Range(4f, 64f)]
+        public float worldChunkSize = 16f;
+
+        [Tooltip("Marks imported world chunks as Occluder Static / Occludee Static in the Unity Editor so they work immediately with Unity's Occlusion Culling baker.")]
+        public bool markStaticForOcclusionCulling = true;
+
         [Header("Exact Baked Lightmaps")]
         [Tooltip("Imports baked BSP LUMP_LIGHTING RGB lightmaps into packed atlases with exact UV2 coordinates.")]
         public bool importLightmaps = true;

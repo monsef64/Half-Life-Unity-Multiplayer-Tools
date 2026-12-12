@@ -16,6 +16,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
         public List<Material> Materials { get; set; }
         public List<Mesh> Meshes { get; set; }
         public List<AnimationClip> Clips { get; set; }
+        public List<GameObject> OccluderObjects { get; set; }
+        public List<GameObject> OccludeeObjects { get; set; }
+        public int WorldChunkCount { get; set; }
         public int ImportedEntityCount { get; set; }
         public int LoadedEntityModelCount { get; set; }
         public int CreatedLightBrushCount { get; set; }
@@ -79,6 +82,43 @@ namespace HalfLifeTools.BspMapImporter.Unity
             }
         }
 
+        private struct ChunkCoord : IEquatable<ChunkCoord>, IComparable<ChunkCoord>
+        {
+            public int X;
+            public int Y;
+            public int Z;
+
+            public bool Equals(ChunkCoord other)
+            {
+                return X == other.X && Y == other.Y && Z == other.Z;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is ChunkCoord other && Equals(other);
+            }
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = X;
+                    hash = (hash * 397) ^ Y;
+                    hash = (hash * 397) ^ Z;
+                    return hash;
+                }
+            }
+
+            public int CompareTo(ChunkCoord other)
+            {
+                int c = X.CompareTo(other.X);
+                if (c != 0) return c;
+                c = Y.CompareTo(other.Y);
+                if (c != 0) return c;
+                return Z.CompareTo(other.Z);
+            }
+        }
+
         public static BspBuildResult Build(
             BspData data,
             BspImportOptions options = null,
@@ -110,6 +150,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
             var materialCache = new Dictionary<MaterialBucketKey, Material>();
             var allMeshes = new List<Mesh>();
             var allClips = new List<AnimationClip>();
+            var occluderObjects = new List<GameObject>();
+            var occludeeObjects = new List<GameObject>();
+            int worldChunkCount = 0;
 
             Material GetOrCreateMaterial(MaterialBucketKey key)
             {
@@ -144,7 +187,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
             // World geometry (dmodels[0])
             if (data.Models != null && data.Models.Length > 0)
             {
-                BuildModelGeometry(
+                worldChunkCount = BuildModelGeometry(
                     root.transform,
                     "WorldGeometry",
                     data,
@@ -155,9 +198,12 @@ namespace HalfLifeTools.BspMapImporter.Unity
                     isTriggerEntity: false,
                     isSolidCollider: options.generateColliders,
                     isInvisibleBrush: false,
+                    splitForOcclusion: options.splitWorldForOcclusionCulling,
                     entityAlphaByte: 255,
                     GetOrCreateMaterial,
-                    allMeshes);
+                    allMeshes,
+                    occluderObjects,
+                    occludeeObjects);
             }
 
             // Worldspawn entity metadata + skybox
@@ -246,9 +292,12 @@ namespace HalfLifeTools.BspMapImporter.Unity
                                 isTriggerEntity: isTrigger || isLadder || illusionaryTrigger,
                                 isSolidCollider: options.generateColliders && !isTrigger && !isLadder && (!isIllusionary || illusionarySolid),
                                 isInvisibleBrush: isTrigger || isLadder,
+                                splitForOcclusion: false,
                                 entityAlphaByte: entityAlphaByte,
                                 GetOrCreateMaterial,
-                                allMeshes);
+                                allMeshes,
+                                null,
+                                null);
                         }
                         else
                         {
@@ -368,6 +417,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 Materials = allMaterials,
                 Meshes = allMeshes,
                 Clips = allClips,
+                OccluderObjects = occluderObjects,
+                OccludeeObjects = occludeeObjects,
+                WorldChunkCount = worldChunkCount,
                 ImportedEntityCount = entityCount,
                 LoadedEntityModelCount = loadedEntityModelCount,
                 CreatedLightBrushCount = lightBrushCount,
@@ -416,7 +468,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
             }
         }
 
-        private static void BuildModelGeometry(
+        private static int BuildModelGeometry(
             Transform parent,
             string childNameOverride,
             BspData data,
@@ -427,12 +479,15 @@ namespace HalfLifeTools.BspMapImporter.Unity
             bool isTriggerEntity,
             bool isSolidCollider,
             bool isInvisibleBrush,
+            bool splitForOcclusion,
             byte entityAlphaByte,
             Func<MaterialBucketKey, Material> getMaterial,
-            List<Mesh> builtMeshes)
+            List<Mesh> builtMeshes,
+            List<GameObject> occluderObjects,
+            List<GameObject> occludeeObjects)
         {
             if (model.NumFaces <= 0)
-                return;
+                return 0;
 
             var solidBuckets = new Dictionary<MaterialBucketKey, List<int>>();
             var waterBuckets = new Dictionary<MaterialBucketKey, List<int>>();
@@ -494,66 +549,174 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 list.Add(f);
             }
 
+            int builtChunkCount = 0;
+
             if (solidBuckets.Count > 0)
             {
-                GameObject targetObj;
-                if (!string.IsNullOrEmpty(childNameOverride))
+                if (splitForOcclusion)
                 {
-                    targetObj = new GameObject(childNameOverride);
-                    targetObj.transform.SetParent(parent, false);
+                    float chunkSize = Mathf.Max(2f, options.worldChunkSize);
+                    var chunkedSolid = PartitionBucketsIntoChunks(data, solidBuckets, scale, chunkSize);
+
+                    string rootName = string.IsNullOrEmpty(childNameOverride) ? "WorldGeometry" : childNameOverride;
+                    var chunksRoot = new GameObject(rootName);
+                    chunksRoot.transform.SetParent(parent, false);
+
+                    var sortedCoords = new List<ChunkCoord>(chunkedSolid.Keys);
+                    sortedCoords.Sort();
+
+                    for (int c = 0; c < sortedCoords.Count; c++)
+                    {
+                        ChunkCoord coord = sortedCoords[c];
+                        Dictionary<MaterialBucketKey, List<int>> chunkBuckets = chunkedSolid[coord];
+                        string chunkName = $"Chunk_{coord.X}_{coord.Y}_{coord.Z}";
+
+                        var chunkObj = new GameObject(chunkName);
+                        chunkObj.transform.SetParent(chunksRoot.transform, false);
+
+                        Mesh chunkMesh = BuildMeshFromBuckets(
+                            $"{rootName}_{chunkName}",
+                            data,
+                            faceLightmaps,
+                            chunkBuckets,
+                            scale,
+                            getMaterial,
+                            out Material[] mats);
+
+                        if (chunkMesh != null)
+                        {
+                            var mf = chunkObj.AddComponent<MeshFilter>();
+                            mf.sharedMesh = chunkMesh;
+                            var mr = chunkObj.AddComponent<MeshRenderer>();
+                            mr.sharedMaterials = mats;
+
+                            if (isSolidCollider)
+                            {
+                                var mc = chunkObj.AddComponent<MeshCollider>();
+                                mc.sharedMesh = chunkMesh;
+                            }
+
+                            if (HasAnyOpaqueBucket(chunkBuckets, data))
+                                occluderObjects?.Add(chunkObj);
+                            else
+                                occludeeObjects?.Add(chunkObj);
+
+                            builtMeshes.Add(chunkMesh);
+                            builtChunkCount++;
+                        }
+                    }
                 }
                 else
                 {
-                    targetObj = parent.gameObject;
-                }
-
-                Mesh solidMesh = BuildMeshFromBuckets(
-                    string.IsNullOrEmpty(childNameOverride) ? parent.name : childNameOverride,
-                    data,
-                    faceLightmaps,
-                    solidBuckets,
-                    scale,
-                    getMaterial,
-                    out Material[] mats);
-
-                if (solidMesh != null)
-                {
-                    var mf = targetObj.AddComponent<MeshFilter>();
-                    mf.sharedMesh = solidMesh;
-                    var mr = targetObj.AddComponent<MeshRenderer>();
-                    mr.sharedMaterials = mats;
-
-                    if (isSolidCollider)
+                    GameObject targetObj;
+                    if (!string.IsNullOrEmpty(childNameOverride))
                     {
-                        var mc = targetObj.AddComponent<MeshCollider>();
-                        mc.sharedMesh = solidMesh;
+                        targetObj = new GameObject(childNameOverride);
+                        targetObj.transform.SetParent(parent, false);
+                    }
+                    else
+                    {
+                        targetObj = parent.gameObject;
                     }
 
-                    builtMeshes.Add(solidMesh);
+                    Mesh solidMesh = BuildMeshFromBuckets(
+                        string.IsNullOrEmpty(childNameOverride) ? parent.name : childNameOverride,
+                        data,
+                        faceLightmaps,
+                        solidBuckets,
+                        scale,
+                        getMaterial,
+                        out Material[] mats);
+
+                    if (solidMesh != null)
+                    {
+                        var mf = targetObj.AddComponent<MeshFilter>();
+                        mf.sharedMesh = solidMesh;
+                        var mr = targetObj.AddComponent<MeshRenderer>();
+                        mr.sharedMaterials = mats;
+
+                        if (isSolidCollider)
+                        {
+                            var mc = targetObj.AddComponent<MeshCollider>();
+                            mc.sharedMesh = solidMesh;
+                        }
+
+                        if (HasAnyOpaqueBucket(solidBuckets, data))
+                            occluderObjects?.Add(targetObj);
+                        else
+                            occludeeObjects?.Add(targetObj);
+
+                        builtMeshes.Add(solidMesh);
+                        builtChunkCount = 1;
+                    }
                 }
             }
 
             if (waterBuckets.Count > 0)
             {
-                var waterObj = new GameObject("Water");
-                waterObj.transform.SetParent(parent, false);
-
-                Mesh waterMesh = BuildMeshFromBuckets(
-                    $"{parent.name}_Water",
-                    data,
-                    faceLightmaps,
-                    waterBuckets,
-                    scale,
-                    getMaterial,
-                    out Material[] mats);
-
-                if (waterMesh != null)
+                if (splitForOcclusion)
                 {
-                    var mf = waterObj.AddComponent<MeshFilter>();
-                    mf.sharedMesh = waterMesh;
-                    var mr = waterObj.AddComponent<MeshRenderer>();
-                    mr.sharedMaterials = mats;
-                    builtMeshes.Add(waterMesh);
+                    float chunkSize = Mathf.Max(2f, options.worldChunkSize);
+                    var chunkedWater = PartitionBucketsIntoChunks(data, waterBuckets, scale, chunkSize);
+
+                    var waterRoot = new GameObject("Water");
+                    waterRoot.transform.SetParent(parent, false);
+
+                    var sortedCoords = new List<ChunkCoord>(chunkedWater.Keys);
+                    sortedCoords.Sort();
+
+                    for (int c = 0; c < sortedCoords.Count; c++)
+                    {
+                        ChunkCoord coord = sortedCoords[c];
+                        Dictionary<MaterialBucketKey, List<int>> chunkBuckets = chunkedWater[coord];
+                        string chunkName = $"Water_{coord.X}_{coord.Y}_{coord.Z}";
+
+                        var waterObj = new GameObject(chunkName);
+                        waterObj.transform.SetParent(waterRoot.transform, false);
+
+                        Mesh waterMesh = BuildMeshFromBuckets(
+                            $"{parent.name}_{chunkName}",
+                            data,
+                            faceLightmaps,
+                            chunkBuckets,
+                            scale,
+                            getMaterial,
+                            out Material[] mats);
+
+                        if (waterMesh != null)
+                        {
+                            var mf = waterObj.AddComponent<MeshFilter>();
+                            mf.sharedMesh = waterMesh;
+                            var mr = waterObj.AddComponent<MeshRenderer>();
+                            mr.sharedMaterials = mats;
+                            occludeeObjects?.Add(waterObj);
+                            builtMeshes.Add(waterMesh);
+                        }
+                    }
+                }
+                else
+                {
+                    var waterObj = new GameObject("Water");
+                    waterObj.transform.SetParent(parent, false);
+
+                    Mesh waterMesh = BuildMeshFromBuckets(
+                        $"{parent.name}_Water",
+                        data,
+                        faceLightmaps,
+                        waterBuckets,
+                        scale,
+                        getMaterial,
+                        out Material[] mats);
+
+                    if (waterMesh != null)
+                    {
+                        var mf = waterObj.AddComponent<MeshFilter>();
+                        mf.sharedMesh = waterMesh;
+                        var mr = waterObj.AddComponent<MeshRenderer>();
+                        mr.sharedMaterials = mats;
+                        occludeeObjects?.Add(waterObj);
+                        builtMeshes.Add(waterMesh);
+                    }
                 }
             }
 
@@ -614,6 +777,95 @@ namespace HalfLifeTools.BspMapImporter.Unity
                     builtMeshes.Add(skyMesh);
                 }
             }
+
+            return builtChunkCount;
+        }
+
+        private static Dictionary<ChunkCoord, Dictionary<MaterialBucketKey, List<int>>> PartitionBucketsIntoChunks(
+            BspData data,
+            Dictionary<MaterialBucketKey, List<int>> sourceBuckets,
+            float scale,
+            float chunkSize)
+        {
+            var chunked = new Dictionary<ChunkCoord, Dictionary<MaterialBucketKey, List<int>>>();
+            float invChunk = 1f / Mathf.Max(0.1f, chunkSize);
+
+            foreach (var kvp in sourceBuckets)
+            {
+                MaterialBucketKey key = kvp.Key;
+                List<int> faceList = kvp.Value;
+
+                for (int i = 0; i < faceList.Count; i++)
+                {
+                    int faceIdx = faceList[i];
+                    Vector3 center = ComputeFaceCenterUnity(data, data.Faces[faceIdx], scale);
+                    var coord = new ChunkCoord
+                    {
+                        X = Mathf.FloorToInt(center.x * invChunk),
+                        Y = Mathf.FloorToInt(center.y * invChunk),
+                        Z = Mathf.FloorToInt(center.z * invChunk)
+                    };
+
+                    if (!chunked.TryGetValue(coord, out Dictionary<MaterialBucketKey, List<int>> chunkDict))
+                    {
+                        chunkDict = new Dictionary<MaterialBucketKey, List<int>>();
+                        chunked[coord] = chunkDict;
+                    }
+
+                    if (!chunkDict.TryGetValue(key, out List<int> chunkFaces))
+                    {
+                        chunkFaces = new List<int>();
+                        chunkDict[key] = chunkFaces;
+                    }
+
+                    chunkFaces.Add(faceIdx);
+                }
+            }
+
+            return chunked;
+        }
+
+        private static Vector3 ComputeFaceCenterUnity(BspData data, BspFace face, float scale)
+        {
+            if (face == null || face.NumEdges <= 0 || data.SurfEdges == null || data.Edges == null || data.Vertices == null)
+                return Vector3.zero;
+
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            for (int i = 0; i < face.NumEdges; i++)
+            {
+                int seIdx = face.FirstEdge + i;
+                if (seIdx < 0 || seIdx >= data.SurfEdges.Length)
+                    continue;
+
+                int surfEdge = data.SurfEdges[seIdx];
+                int vIdx = surfEdge >= 0 ? data.Edges[surfEdge].V0 : data.Edges[-surfEdge].V1;
+                if (vIdx < 0 || vIdx >= data.Vertices.Length)
+                    continue;
+
+                sum += PositionToUnity(data.Vertices[vIdx], scale);
+                count++;
+            }
+
+            return count > 0 ? sum / count : Vector3.zero;
+        }
+
+        private static bool HasAnyOpaqueBucket(Dictionary<MaterialBucketKey, List<int>> buckets, BspData data)
+        {
+            foreach (var key in buckets.Keys)
+            {
+                if (key.AlphaByte < 255 || key.Category == FaceCategory.Water)
+                    continue;
+
+                BspTexture tex = (key.TexIndex >= 0 && data.Textures != null && key.TexIndex < data.Textures.Length)
+                    ? data.Textures[key.TexIndex]
+                    : null;
+
+                if (tex == null || !tex.IsMasked)
+                    return true;
+            }
+
+            return false;
         }
 
         private static FaceCategory ClassifyFace(BspTexture tex, bool forceTriggerOrInvisible)
