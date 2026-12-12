@@ -78,6 +78,20 @@ namespace HalfLifeTools.BspMapImporter.Editor
                     string.Join(", ", bspData.MissingTextures) +
                     $"{reqWads}. Configure Half-Life Tools > Settings to resolve external WAD textures.");
             }
+
+            if (result.MdlPluginMissing)
+            {
+                ctx.LogImportWarning(
+                    "Entity .mdl models were found on disk, but the MDL Player Importer plugin (Plugins/MdlPlayerImporter) is not installed. " +
+                    "Install com.halflifetools.mdl-player-importer to spawn weapon/item/prop .mdl meshes.");
+            }
+            else if (result.MissingEntityModels != null && result.MissingEntityModels.Count > 0)
+            {
+                ctx.LogImportWarning(
+                    $"Could not locate {result.MissingEntityModels.Count} entity .mdl file(s): " +
+                    string.Join(", ", result.MissingEntityModels) +
+                    ". Check Half-Life Tools > Settings.");
+            }
         }
 
         private static void AddAssetsWithUniqueIds<T>(AssetImportContext ctx, string prefix, List<T> objects)

@@ -17,6 +17,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
         public List<Mesh> Meshes { get; set; }
         public List<AnimationClip> Clips { get; set; }
         public int ImportedEntityCount { get; set; }
+        public int LoadedEntityModelCount { get; set; }
+        public bool MdlPluginMissing { get; set; }
+        public List<string> MissingEntityModels { get; set; }
     }
 
     public sealed class BspResourceResolver
@@ -165,12 +168,17 @@ namespace HalfLifeTools.BspMapImporter.Unity
 
             // All entities (brush entities + point entities)
             int entityCount = 0;
+            int loadedEntityModelCount = 0;
+            bool mdlPluginMissing = false;
+            var missingEntityModelsSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             if (options.importEntities && data.Entities != null)
             {
                 Transform brushEntitiesRoot = null;
                 Transform pointEntitiesRoot = null;
                 var categoryFolders = new Dictionary<string, Transform>(StringComparer.OrdinalIgnoreCase);
                 var mdlTemplateCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+                var targetNameLookup = BuildTargetNameLookup(data.Entities);
 
                 try
                 {
@@ -198,10 +206,14 @@ namespace HalfLifeTools.BspMapImporter.Unity
                             var entObj = new GameObject($"{className}_{e}");
                             entObj.transform.SetParent(brushEntitiesRoot, false);
 
-                            if (ent.TryGetVector3("origin", out Vector3 gsOrigin))
-                                entObj.transform.localPosition = PositionToUnity(gsOrigin, scale);
+                            BspModel bspModel = data.Models[modelIdx];
+                            Vector3 gsOrigin = ResolveBrushEntityOrigin(ent, className, bspModel, targetNameLookup);
+                            entObj.transform.localPosition = PositionToUnity(gsOrigin, scale);
 
-                            entObj.transform.localRotation = EntityAnglesToUnity(ent);
+                            // GoldSrc brush model geometry is pre-oriented in BSP space.
+                            // Entity 'angle'/'angles' on doors, plats, buttons, and triggers specifies
+                            // movement direction (SetMovedir), NOT visual rotation of the mesh.
+                            entObj.transform.localRotation = Quaternion.identity;
                             AttachEntityComponent(entObj, ent);
 
                             bool isTrigger = className.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase);
@@ -212,7 +224,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
                                 entObj.transform,
                                 null,
                                 data,
-                                data.Models[modelIdx],
+                                bspModel,
                                 lightmapResult.FaceEntries,
                                 options,
                                 scale,
@@ -259,24 +271,44 @@ namespace HalfLifeTools.BspMapImporter.Unity
                                 AttachUnityLight(entObj, ent, className);
                             }
 
-                            if (options.importEntityModels &&
-                                !string.IsNullOrEmpty(modelVal) &&
-                                modelVal.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) &&
-                                resolver?.ResolveModelFile != null)
+                            if (options.importEntityModels && resolver?.ResolveModelFile != null)
                             {
-                                string mdlDiskPath = resolver.ResolveModelFile(modelVal);
-                                if (!string.IsNullOrEmpty(mdlDiskPath))
+                                string[] candidateModels = ResolveCandidateEntityModelPaths(ent, className, modelVal);
+                                if (candidateModels != null && candidateModels.Length > 0)
                                 {
-                                    AttachEntityMdlVisual(
-                                        entObj.transform,
-                                        mdlDiskPath,
-                                        scale,
-                                        mdlTemplateCache,
-                                        allTextures,
-                                        allMaterials,
-                                        allMeshes,
-                                        allClips,
-                                        setClipEvents);
+                                    string mdlDiskPath = null;
+                                    for (int c = 0; c < candidateModels.Length; c++)
+                                    {
+                                        mdlDiskPath = resolver.ResolveModelFile(candidateModels[c]);
+                                        if (!string.IsNullOrEmpty(mdlDiskPath))
+                                            break;
+                                    }
+
+                                    if (!string.IsNullOrEmpty(mdlDiskPath))
+                                    {
+                                        bool isStaticPickup = IsStaticPickupClass(className);
+                                        bool attached = AttachEntityMdlVisual(
+                                            entObj.transform,
+                                            mdlDiskPath,
+                                            scale,
+                                            isStaticPickup,
+                                            mdlTemplateCache,
+                                            allTextures,
+                                            allMaterials,
+                                            allMeshes,
+                                            allClips,
+                                            setClipEvents,
+                                            out bool pluginMissing);
+
+                                        if (attached)
+                                            loadedEntityModelCount++;
+                                        else if (pluginMissing)
+                                            mdlPluginMissing = true;
+                                    }
+                                    else
+                                    {
+                                        missingEntityModelsSet.Add(candidateModels[0]);
+                                    }
                                 }
                             }
                         }
@@ -306,7 +338,10 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 Materials = allMaterials,
                 Meshes = allMeshes,
                 Clips = allClips,
-                ImportedEntityCount = entityCount
+                ImportedEntityCount = entityCount,
+                LoadedEntityModelCount = loadedEntityModelCount,
+                MdlPluginMissing = mdlPluginMissing,
+                MissingEntityModels = new List<string>(missingEntityModelsSet)
             };
         }
 
@@ -804,38 +839,277 @@ namespace HalfLifeTools.BspMapImporter.Unity
             }
         }
 
-        private static void AttachEntityMdlVisual(
+        private static Dictionary<string, BspEntityData> BuildTargetNameLookup(List<BspEntityData> entities)
+        {
+            var lookup = new Dictionary<string, BspEntityData>(StringComparer.OrdinalIgnoreCase);
+            if (entities == null)
+                return lookup;
+
+            for (int i = 0; i < entities.Count; i++)
+            {
+                string tn = entities[i].GetString("targetname");
+                if (!string.IsNullOrWhiteSpace(tn) && !lookup.ContainsKey(tn))
+                    lookup[tn] = entities[i];
+            }
+
+            return lookup;
+        }
+
+        private static Vector3 ResolveBrushEntityOrigin(
+            BspEntityData ent,
+            string className,
+            BspModel bspModel,
+            Dictionary<string, BspEntityData> targetNameLookup)
+        {
+            Vector3 gsOrigin = ent.TryGetVector3("origin", out Vector3 entOrigin)
+                ? entOrigin
+                : (bspModel != null ? bspModel.Origin : Vector3.zero);
+
+            if (bspModel == null)
+                return gsOrigin;
+
+            if (string.Equals(className, "func_train", StringComparison.OrdinalIgnoreCase))
+            {
+                string target = ent.GetString("target");
+                if (!string.IsNullOrEmpty(target) &&
+                    targetNameLookup.TryGetValue(target, out BspEntityData targetEnt) &&
+                    targetEnt.TryGetVector3("origin", out Vector3 targetOrigin))
+                {
+                    Vector3 modelCenter = (bspModel.Mins + bspModel.Maxs) * 0.5f;
+                    gsOrigin = targetOrigin - modelCenter;
+                }
+            }
+            else if (string.Equals(className, "func_tracktrain", StringComparison.OrdinalIgnoreCase))
+            {
+                string target = ent.GetString("target");
+                if (!string.IsNullOrEmpty(target) &&
+                    targetNameLookup.TryGetValue(target, out BspEntityData targetEnt) &&
+                    targetEnt.TryGetVector3("origin", out Vector3 targetOrigin))
+                {
+                    float height = ent.GetFloat("height", 0f);
+                    gsOrigin = targetOrigin + new Vector3(0f, 0f, height);
+                }
+            }
+
+            return gsOrigin;
+        }
+
+        private static bool IsStaticPickupClass(string className)
+        {
+            return className.StartsWith("weapon_", StringComparison.OrdinalIgnoreCase) ||
+                   className.StartsWith("ammo_", StringComparison.OrdinalIgnoreCase) ||
+                   className.StartsWith("item_", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(className, "weaponbox", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(className, "armoury_entity", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static readonly Dictionary<string, string[]> DefaultEntityModels =
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                // Half-Life 1 Weapons
+                { "weapon_crowbar", new[] { "models/w_crowbar.mdl" } },
+                { "weapon_glock", new[] { "models/w_9mmhandgun.mdl" } },
+                { "weapon_9mmhandgun", new[] { "models/w_9mmhandgun.mdl" } },
+                { "weapon_mp5", new[] { "models/w_9mmAR.mdl" } },
+                { "weapon_9mmAR", new[] { "models/w_9mmAR.mdl" } },
+                { "weapon_python", new[] { "models/w_357.mdl" } },
+                { "weapon_357", new[] { "models/w_357.mdl" } },
+                { "weapon_shotgun", new[] { "models/w_shotgun.mdl" } },
+                { "weapon_crossbow", new[] { "models/w_crossbow.mdl" } },
+                { "weapon_rpg", new[] { "models/w_rpg.mdl" } },
+                { "weapon_gauss", new[] { "models/w_gauss.mdl" } },
+                { "weapon_egon", new[] { "models/w_egon.mdl" } },
+                { "weapon_hornetgun", new[] { "models/w_hgun.mdl" } },
+                { "weapon_handgrenade", new[] { "models/w_grenade.mdl" } },
+                { "weapon_satchel", new[] { "models/w_satchel.mdl" } },
+                { "weapon_tripmine", new[] { "models/w_tripmine.mdl", "models/p_tripmine.mdl" } },
+                { "weapon_snark", new[] { "models/w_sqknest.mdl" } },
+                { "weaponbox", new[] { "models/w_weaponbox.mdl" } },
+
+                // Half-Life 1 Ammo
+                { "ammo_glockclip", new[] { "models/w_9mmclip.mdl" } },
+                { "ammo_9mmclip", new[] { "models/w_9mmclip.mdl" } },
+                { "ammo_mp5clip", new[] { "models/w_9mmARclip.mdl" } },
+                { "ammo_9mmAR", new[] { "models/w_9mmARclip.mdl" } },
+                { "ammo_9mmbox", new[] { "models/w_chainammo.mdl" } },
+                { "ammo_mp5grenades", new[] { "models/w_ARgrenade.mdl" } },
+                { "ammo_ARgrenades", new[] { "models/w_ARgrenade.mdl" } },
+                { "ammo_357", new[] { "models/w_357ammobox.mdl" } },
+                { "ammo_buckshot", new[] { "models/w_shotbox.mdl" } },
+                { "ammo_crossbow", new[] { "models/w_crossbow_clip.mdl" } },
+                { "ammo_rpgclip", new[] { "models/w_rpgammo.mdl" } },
+                { "ammo_gaussclip", new[] { "models/w_gaussammo.mdl" } },
+                { "ammo_egonclip", new[] { "models/w_gaussammo.mdl" } },
+
+                // Half-Life 1 Items
+                { "item_healthkit", new[] { "models/w_medkit.mdl" } },
+                { "item_battery", new[] { "models/w_battery.mdl" } },
+                { "item_suit", new[] { "models/w_suit.mdl" } },
+                { "item_antidote", new[] { "models/w_antidote.mdl" } },
+                { "item_security", new[] { "models/w_security.mdl" } },
+                { "item_longjump", new[] { "models/w_longjump.mdl" } },
+
+                // Opposing Force Weapons & Ammo
+                { "weapon_pipewrench", new[] { "models/w_pipe_wrench.mdl" } },
+                { "weapon_knife", new[] { "models/w_knife.mdl" } },
+                { "weapon_eagle", new[] { "models/w_desert_eagle.mdl" } },
+                { "weapon_m249", new[] { "models/w_saw.mdl" } },
+                { "weapon_sniperrifle", new[] { "models/w_m40a1.mdl" } },
+                { "weapon_grapple", new[] { "models/w_bgrap.mdl" } },
+                { "weapon_sporelauncher", new[] { "models/w_spore_launcher.mdl" } },
+                { "weapon_displacer", new[] { "models/w_displacer.mdl" } },
+                { "weapon_shockrifle", new[] { "models/w_shock.mdl" } },
+                { "weapon_penguin", new[] { "models/w_penguin.mdl" } },
+                { "ammo_556", new[] { "models/w_saw_clip.mdl" } },
+                { "ammo_762", new[] { "models/w_m40a1clip.mdl" } },
+                { "ammo_spore", new[] { "models/spore_ammo.mdl" } },
+
+                // Xen Props
+                { "xen_plantlight", new[] { "models/light.mdl" } },
+                { "xen_hair", new[] { "models/hair.mdl" } },
+                { "xen_tree", new[] { "models/tree.mdl" } },
+                { "xen_spore_small", new[] { "models/fungus(small).mdl" } },
+                { "xen_spore_medium", new[] { "models/fungus.mdl" } },
+                { "xen_spore_large", new[] { "models/fungus(large).mdl" } },
+
+                // Half-Life 1 NPCs & Monsters
+                { "monster_scientist", new[] { "models/scientist.mdl" } },
+                { "monster_scientist_dead", new[] { "models/scientist.mdl" } },
+                { "monster_sitting_scientist", new[] { "models/scientist.mdl" } },
+                { "monster_barney", new[] { "models/barney.mdl" } },
+                { "monster_barney_dead", new[] { "models/barney.mdl" } },
+                { "monster_human_grunt", new[] { "models/hgrunt.mdl" } },
+                { "monster_hgrunt_dead", new[] { "models/hgrunt.mdl" } },
+                { "monster_human_assassin", new[] { "models/hassassin.mdl" } },
+                { "monster_headcrab", new[] { "models/headcrab.mdl" } },
+                { "monster_babycrab", new[] { "models/baby_headcrab.mdl" } },
+                { "monster_zombie", new[] { "models/zombie.mdl" } },
+                { "monster_bullchicken", new[] { "models/bullsquid.mdl" } },
+                { "monster_houndeye", new[] { "models/houndeye.mdl" } },
+                { "monster_alien_grunt", new[] { "models/agrunt.mdl" } },
+                { "monster_alien_slave", new[] { "models/islave.mdl" } },
+                { "monster_vortigaunt", new[] { "models/islave.mdl" } },
+                { "monster_alien_controller", new[] { "models/controller.mdl" } },
+                { "monster_gargantua", new[] { "models/garg.mdl" } },
+                { "monster_nihilanth", new[] { "models/nihilanth.mdl" } },
+                { "monster_apache", new[] { "models/apache.mdl" } },
+                { "monster_osprey", new[] { "models/osprey.mdl" } },
+                { "monster_gman", new[] { "models/gman.mdl" } },
+                { "monster_tentacle", new[] { "models/tentacle2.mdl" } },
+                { "monster_barnacle", new[] { "models/barnacle.mdl" } },
+                { "monster_leech", new[] { "models/leech.mdl" } },
+                { "monster_ichthyosaur", new[] { "models/icky.mdl" } },
+                { "monster_bigmomma", new[] { "models/big_mom.mdl" } },
+                { "monster_turret", new[] { "models/turret.mdl" } },
+                { "monster_miniturret", new[] { "models/miniturret.mdl" } },
+                { "monster_sentry", new[] { "models/sentry.mdl" } },
+                { "monster_cockroach", new[] { "models/roach.mdl" } },
+                { "monster_rat", new[] { "models/bigrat.mdl" } },
+                { "monster_snark", new[] { "models/w_squeak.mdl" } },
+                { "monster_satchel", new[] { "models/w_satchel.mdl" } },
+                { "monster_tripmine", new[] { "models/p_tripmine.mdl" } }
+            };
+
+        private static readonly string[] CsArmouryModels =
+        {
+            "models/w_mp5.mdl",
+            "models/w_tmp.mdl",
+            "models/w_p90.mdl",
+            "models/w_mac10.mdl",
+            "models/w_ak47.mdl",
+            "models/w_sg552.mdl",
+            "models/w_m4a1.mdl",
+            "models/w_aug.mdl",
+            "models/w_scout.mdl",
+            "models/w_g3sg1.mdl",
+            "models/w_awp.mdl",
+            "models/w_m3.mdl",
+            "models/w_xm1014.mdl",
+            "models/w_m249.mdl",
+            "models/w_flashbang.mdl",
+            "models/w_hegrenade.mdl",
+            "models/w_kevlar.mdl",
+            "models/w_assault.mdl",
+            "models/w_smokegrenade.mdl"
+        };
+
+        private static string[] ResolveCandidateEntityModelPaths(BspEntityData ent, string className, string explicitModelVal)
+        {
+            if (!string.IsNullOrWhiteSpace(explicitModelVal) &&
+                explicitModelVal.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
+            {
+                return new[] { explicitModelVal };
+            }
+
+            if (string.Equals(className, "armoury_entity", StringComparison.OrdinalIgnoreCase))
+            {
+                int itemIdx = ent.GetInt("item", 0);
+                if (itemIdx >= 0 && itemIdx < CsArmouryModels.Length)
+                    return new[] { CsArmouryModels[itemIdx] };
+            }
+
+            if (DefaultEntityModels.TryGetValue(className, out string[] mapped))
+                return mapped;
+
+            return null;
+        }
+
+        private static Type FindMdlType(string fullTypeName)
+        {
+            Type t = Type.GetType($"{fullTypeName}, HalfLifeTools.MdlPlayerImporter.Runtime");
+            if (t != null)
+                return t;
+
+            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            for (int i = 0; i < assemblies.Length; i++)
+            {
+                t = assemblies[i].GetType(fullTypeName, false);
+                if (t != null)
+                    return t;
+            }
+
+            return null;
+        }
+
+        private static bool AttachEntityMdlVisual(
             Transform parent,
             string mdlDiskPath,
             float scale,
+            bool isStaticPickup,
             Dictionary<string, GameObject> templateCache,
             List<Texture2D> allTextures,
             List<Material> allMaterials,
             List<Mesh> allMeshes,
             List<AnimationClip> allClips,
-            Action<AnimationClip, AnimationEvent[]> setClipEvents)
+            Action<AnimationClip, AnimationEvent[]> setClipEvents,
+            out bool pluginMissing)
         {
-            if (templateCache.TryGetValue(mdlDiskPath, out GameObject cachedTemplate))
+            pluginMissing = false;
+            string cacheKey = $"{mdlDiskPath}|{isStaticPickup}";
+
+            if (templateCache.TryGetValue(cacheKey, out GameObject cachedTemplate))
             {
                 if (cachedTemplate != null)
                 {
                     var clone = UnityEngine.Object.Instantiate(cachedTemplate, parent, false);
                     clone.name = cachedTemplate.name;
                     clone.SetActive(true);
+                    return true;
                 }
-                return;
+                return false;
             }
 
             try
             {
-                Type parserType = Type.GetType("HalfLifeTools.MdlPlayerImporter.Mdl.MdlV10Parser, HalfLifeTools.MdlPlayerImporter.Runtime");
-                Type optionsType = Type.GetType("HalfLifeTools.MdlPlayerImporter.Unity.MdlImportOptions, HalfLifeTools.MdlPlayerImporter.Runtime");
-                Type builderType = Type.GetType("HalfLifeTools.MdlPlayerImporter.Unity.MdlPlayerModelBuilder, HalfLifeTools.MdlPlayerImporter.Runtime");
+                Type parserType = FindMdlType("HalfLifeTools.MdlPlayerImporter.Mdl.MdlV10Parser");
+                Type optionsType = FindMdlType("HalfLifeTools.MdlPlayerImporter.Unity.MdlImportOptions");
+                Type builderType = FindMdlType("HalfLifeTools.MdlPlayerImporter.Unity.MdlPlayerModelBuilder");
 
                 if (parserType == null || optionsType == null || builderType == null)
                 {
-                    templateCache[mdlDiskPath] = null;
-                    return;
+                    pluginMissing = true;
+                    templateCache[cacheKey] = null;
+                    return false;
                 }
 
                 object parser = Activator.CreateInstance(parserType);
@@ -844,6 +1118,12 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 object mdlOptions = Activator.CreateInstance(optionsType);
                 optionsType.GetField("scale")?.SetValue(mdlOptions, scale);
                 optionsType.GetField("importHitBoxes")?.SetValue(mdlOptions, false);
+                if (isStaticPickup)
+                {
+                    optionsType.GetField("importAnimations")?.SetValue(mdlOptions, false);
+                    optionsType.GetField("onlyDefaultBodyPartModels")?.SetValue(mdlOptions, true);
+                    optionsType.GetField("importAttachments")?.SetValue(mdlOptions, false);
+                }
 
                 MethodInfo buildMethod = builderType.GetMethod("Build", new[]
                 {
@@ -857,8 +1137,8 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 var builtRoot = resType.GetProperty("Root")?.GetValue(buildResult) as GameObject;
                 if (builtRoot == null)
                 {
-                    templateCache[mdlDiskPath] = null;
-                    return;
+                    templateCache[cacheKey] = null;
+                    return false;
                 }
 
                 if (resType.GetProperty("Textures")?.GetValue(buildResult) is List<Texture2D> texs)
@@ -872,16 +1152,18 @@ namespace HalfLifeTools.BspMapImporter.Unity
 
                 // Keep inactive template for reuse and instantiate on entity
                 builtRoot.SetActive(false);
-                templateCache[mdlDiskPath] = builtRoot;
+                templateCache[cacheKey] = builtRoot;
 
                 var instance = UnityEngine.Object.Instantiate(builtRoot, parent, false);
                 instance.name = builtRoot.name;
                 instance.SetActive(true);
+                return true;
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[BspMapBuilder] Failed to load entity MDL '{mdlDiskPath}': {ex.Message}");
-                templateCache[mdlDiskPath] = null;
+                templateCache[cacheKey] = null;
+                return false;
             }
         }
 
