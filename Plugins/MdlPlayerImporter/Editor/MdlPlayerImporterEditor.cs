@@ -37,6 +37,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
                 EditorGUILayout.Space(6f);
                 EditorGUILayout.LabelField("Animations", EditorStyles.boldLabel);
+                DrawProperty("importAnimations", "Include Animations");
                 DrawProperty("animationMode", "Animation Mode");
                 DrawProperty("zeroMotionBoneMovement", "Zero Motion Bone Movement");
                 DrawProperty("importAnimationEvents", "Import Animation Events");
@@ -47,10 +48,11 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 DrawProperty("textureFilterMode", "Texture Filter Mode");
 
                 EditorGUILayout.Space(6f);
-                EditorGUILayout.LabelField("Player HitBoxes & Attachments", EditorStyles.boldLabel);
-                DrawProperty("importHitBoxes", "Import HitBoxes");
+                EditorGUILayout.LabelField("Player HitBoxes, Attachments & Ragdoll", EditorStyles.boldLabel);
+                DrawProperty("importHitBoxes", "Generate Hitboxes");
                 DrawProperty("hitBoxCollidersAsTriggers", "HitBox Colliders As Triggers");
                 DrawProperty("importAttachments", "Import Attachments");
+                DrawProperty("generateRagdoll", "Generate Ragdoll");
             }
 
             EditorGUILayout.Space(8f);

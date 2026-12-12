@@ -44,13 +44,19 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             var materials = MdlMaterialFactory.BuildMaterials(textures, data.Textures, options);
             var meshes = BuildBodyPartMeshes(root, data, bones, materials, options, scale);
 
-            var clips = MdlAnimationBuilder.BuildAnimations(root, armature, data, bones, options, setClipEvents, out Avatar genericAvatar);
+            Avatar genericAvatar = null;
+            List<AnimationClip> clips = options.importAnimations
+                ? MdlAnimationBuilder.BuildAnimations(root, armature, data, bones, options, setClipEvents, out genericAvatar)
+                : new List<AnimationClip>(0);
 
             if (options.importAttachments)
                 BuildAttachments(root, data, bones, scale);
 
             if (options.importHitBoxes)
                 BuildHitBoxes(data, bones, scale, options.hitBoxCollidersAsTriggers);
+
+            if (options.generateRagdoll)
+                MdlRagdollBuilder.BuildRagdoll(root, data, bones, scale, !options.importAnimations);
 
             return new MdlBuildResult
             {
