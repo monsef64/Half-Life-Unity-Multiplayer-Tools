@@ -1,0 +1,64 @@
+# Half-Life MDL Player Importer
+
+A standalone Unity plugin for importing GoldSrc (Half-Life 1 / Counter-Strike 1.6 / Team Fortress Classic / Opposing Force) player `.mdl` v10 models with skeletal animations, textures, and materials using Unity's **Legacy Diffuse** shader.
+
+## Features
+
+- **GoldSrc `.mdl` v10 Importer (`ScriptedImporter`)**: Drop `.mdl` player models directly into your Unity project and instantiate them as prefabs.
+- **Full Skeletal Animations**:
+  - Decompresses GoldSrc RLE bone channels (`mstudioanim_t`) into Unity `AnimationClip`s.
+  - Supports both **Legacy** (`Animation` component, ready to play out of the box) and **Generic** (`Animator` + Generic `Avatar`) modes.
+  - Supports external sequence group files (`*01.mdl`, `*02.mdl`, ...).
+  - Optional root motion stripping (`STUDIO_X/Y/Z` on the motion bone) so run/walk clips stay centered on your multiplayer character controller.
+  - Imports MDL sequence events as `AnimationEvent`s.
+- **Textures & Legacy Diffuse Materials**:
+  - Converts 8-bit paletted GoldSrc textures (embedded or external `*T.mdl`) into `Texture2D` assets.
+  - Creates `Material` assets using Unity's **`Legacy Shaders/Diffuse`** shader (and **`Legacy Shaders/Transparent/Cutout/Diffuse`** for `Masked` / `Alpha` palette index 255 textures, configurable in the inspector).
+  - Supports multiple MDL skin families (`skinFamily`).
+- **Player Model Extras**:
+  - Bodyparts / bodygroup variants (imports variant 0 active and extra variants inactive, with optional `MdlBodyGroupController` runtime helper).
+  - Hitboxes imported as bone-attached `BoxCollider`s (trigger by default).
+  - Attachment points imported as child `Transform`s on their target bones.
+
+## Installation
+
+### Option 1: Unity Package Manager (Git URL)
+In Unity, open **Window → Package Manager → + → Add package from git URL...** and enter:
+```
+https://github.com/monsef64/Half-Life-Unity-Multiplayer-Tools.git?path=/Plugins/MdlPlayerImporter
+```
+
+### Option 2: Copy Plugin Folder
+Copy the `Plugins/MdlPlayerImporter` folder into your Unity project's `Assets/Plugins/` (or `Assets/HalfLifeTools/`) directory.
+
+## Usage
+
+1. Place your player `.mdl` file (along with any companion `*T.mdl` or `*01.mdl` files) inside your Unity project's `Assets/` folder.
+2. Select the imported `.mdl` asset in the **Project** window to configure import options in the **Inspector**:
+   - **Scale**: Defaults to `0.0254` (GoldSrc inches to Unity meters).
+   - **Skin Family**: Selects which MDL skin family to apply.
+   - **Animation Mode**: `Legacy` (uses `Animation` component) or `Generic` (uses `Animator` + Generic `Avatar`).
+   - **Zero Motion Bone Movement**: Keeps walk/run cycles centered in place for multiplayer movement controllers.
+   - **Cutout Diffuse For Masked Textures**: Uses `Legacy Shaders/Transparent/Cutout/Diffuse` for masked/alpha textures; uncheck to use `Legacy Shaders/Diffuse` for every material.
+3. Drag the imported prefab into your scene.
+
+### Runtime Loading (Optional)
+You can also load `.mdl` files at runtime from disk or streams using `MdlV10Parser` and `MdlPlayerModelBuilder`:
+
+```csharp
+using HalfLifeTools.MdlPlayerImporter.Mdl;
+using HalfLifeTools.MdlPlayerImporter.Unity;
+using UnityEngine;
+
+var parser = new MdlV10Parser();
+MdlData data = parser.Parse("/path/to/player.mdl");
+
+var options = new MdlImportOptions
+{
+    animationMode = MdlAnimationMode.Legacy,
+    useCutoutForMaskedTextures = true
+};
+
+MdlBuildResult result = MdlPlayerModelBuilder.Build(data, options);
+GameObject playerModel = result.Root;
+```

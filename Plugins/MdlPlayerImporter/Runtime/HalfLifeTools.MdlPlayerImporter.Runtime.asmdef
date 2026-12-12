@@ -1,0 +1,14 @@
+{
+  "name": "HalfLifeTools.MdlPlayerImporter.Runtime",
+  "rootNamespace": "HalfLifeTools.MdlPlayerImporter",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
