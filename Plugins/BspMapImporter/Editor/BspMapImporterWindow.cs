@@ -272,12 +272,25 @@ namespace HalfLifeTools.BspMapImporter.Editor
                     ? $"\nMissing WAD textures ({bspData.MissingTextures.Count}): {string.Join(", ", bspData.MissingTextures)}"
                     : string.Empty;
 
+                string mdlWarningMsg = string.Empty;
+                if (result.MdlPluginMissing)
+                {
+                    mdlWarningMsg = "\nEntity .mdl models skipped: install Plugins/MdlPlayerImporter to instantiate weapon/item/prop models.";
+                }
+                else if (result.MissingEntityModels != null && result.MissingEntityModels.Count > 0)
+                {
+                    mdlWarningMsg = $"\nMissing .mdl files ({result.MissingEntityModels.Count}): {string.Join(", ", result.MissingEntityModels)}";
+                }
+
                 _lastStatus =
                     $"Imported '{bspData.MapName}': {result.Meshes.Count} meshes, {result.Materials.Count} materials, " +
-                    $"{result.LightmapAtlases.Count} lightmap atlas(es), {result.ImportedEntityCount} entities." +
+                    $"{result.LightmapAtlases.Count} lightmap atlas(es), {result.ImportedEntityCount} entities ({result.LoadedEntityModelCount} .mdl props)." +
                     (savedPrefabPath != null ? $"\nSaved Prefab: {savedPrefabPath}" : string.Empty) +
-                    missingTexMsg;
-                _lastStatusType = string.IsNullOrEmpty(missingTexMsg) ? MessageType.Info : MessageType.Warning;
+                    missingTexMsg +
+                    mdlWarningMsg;
+                _lastStatusType = (string.IsNullOrEmpty(missingTexMsg) && string.IsNullOrEmpty(mdlWarningMsg))
+                    ? MessageType.Info
+                    : MessageType.Warning;
             }
             catch (Exception ex)
             {
