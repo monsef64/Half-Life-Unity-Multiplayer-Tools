@@ -55,9 +55,6 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             if (options.importHitBoxes)
                 BuildHitBoxes(data, bones, scale, options.hitBoxCollidersAsTriggers);
 
-            if (options.generateRagdoll)
-                MdlRagdollBuilder.BuildRagdoll(root, data, bones, scale, !options.importAnimations);
-
             return new MdlBuildResult
             {
                 Root = root,

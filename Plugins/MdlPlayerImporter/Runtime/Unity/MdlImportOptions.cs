@@ -60,9 +60,6 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         [Tooltip("Imports MDL attachment points as child Transform markers.")]
         public bool importAttachments = true;
 
-        [Tooltip("Generates a physics Ragdoll (Rigidbodies, Colliders, and CharacterJoints) on standard Half-Life Bip01 player bones.")]
-        public bool generateRagdoll = false;
-
         public MdlImportOptions Clone()
         {
             return (MdlImportOptions)MemberwiseClone();
