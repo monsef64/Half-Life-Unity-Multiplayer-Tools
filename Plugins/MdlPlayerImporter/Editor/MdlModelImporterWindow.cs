@@ -55,10 +55,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             _mdlFilePath = EditorGUILayout.TextField("MDL Path", _mdlFilePath);
             if (GUILayout.Button("Browse...", GUILayout.Width(80f)))
             {
-                string initialDir = !string.IsNullOrEmpty(_mdlFilePath) && File.Exists(_mdlFilePath)
-                    ? Path.GetDirectoryName(_mdlFilePath)
-                    : Application.dataPath;
-
+                string initialDir = GetInitialMdlBrowseDirectory();
                 string picked = EditorUtility.OpenFilePanel("Select Half-Life .mdl File", initialDir, "mdl");
                 if (!string.IsNullOrEmpty(picked))
                     _mdlFilePath = picked;
@@ -390,6 +387,32 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 return "Assets" + normPath.Substring(normDataPath.Length);
 
             return null;
+        }
+
+        private string GetInitialMdlBrowseDirectory()
+        {
+            if (!string.IsNullOrEmpty(_mdlFilePath) && File.Exists(_mdlFilePath))
+                return Path.GetDirectoryName(_mdlFilePath);
+
+            string hlFolder = EditorPrefs.GetString("HalfLifeTools.HalfLifeFolder", string.Empty);
+            if (!string.IsNullOrWhiteSpace(hlFolder) && Directory.Exists(hlFolder))
+            {
+                string mod = EditorPrefs.GetString("HalfLifeTools.ModFolder", "valve");
+                if (!string.IsNullOrWhiteSpace(mod))
+                {
+                    string modModels = Path.Combine(hlFolder, mod.Trim(), "models");
+                    if (Directory.Exists(modModels))
+                        return modModels;
+                }
+
+                string valveModels = Path.Combine(hlFolder, "valve", "models");
+                if (Directory.Exists(valveModels))
+                    return valveModels;
+
+                return hlFolder;
+            }
+
+            return Application.dataPath;
         }
 
         private static string SanitizeAssetName(string rawName, string fallback)

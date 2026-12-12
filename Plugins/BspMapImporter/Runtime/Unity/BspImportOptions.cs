@@ -1,0 +1,67 @@
+using System;
+using UnityEngine;
+
+namespace HalfLifeTools.BspMapImporter.Unity
+{
+    public enum BspTextureFilterMode
+    {
+        Bilinear = 0,
+        Point = 1
+    }
+
+    [Serializable]
+    public sealed class BspImportOptions
+    {
+        [Tooltip("Scale applied to GoldSrc units (1 GoldSrc unit = 1 inch = 0.0254 meters).")]
+        public float scale = 0.0254f;
+
+        [Header("Geometry & Colliders")]
+        [Tooltip("Hides GoldSrc 'sky' brush faces so the skybox shows through cleanly.")]
+        public bool hideSkyBrushes = true;
+
+        [Tooltip("Generates MeshColliders for world geometry and solid brush entities.")]
+        public bool generateColliders = true;
+
+        [Tooltip("Generates invisible MeshColliders for player 'clip' brushes.")]
+        public bool generateClipColliders = true;
+
+        [Header("Exact Baked Lightmaps")]
+        [Tooltip("Imports baked BSP LUMP_LIGHTING RGB lightmaps into packed atlases with exact UV2 coordinates.")]
+        public bool importLightmaps = true;
+
+        [Tooltip("Maximum width/height of each packed lightmap atlas texture.")]
+        public int lightmapAtlasSize = 2048;
+
+        [Tooltip("GoldSrc overbright multiplier (GoldSrc renders lightmaps at 2.0x scale).")]
+        [Range(0.5f, 4.0f)]
+        public float lightmapOverbright = 2.0f;
+
+        [Tooltip("How much Unity scene dynamic lights affect lightmapped surfaces (0 = pure baked GoldSrc lightmaps).")]
+        [Range(0.0f, 1.0f)]
+        public float dynamicLightWeight = 0.25f;
+
+        [Header("Textures & Skybox")]
+        public BspTextureFilterMode textureFilterMode = BspTextureFilterMode.Bilinear;
+
+        [Tooltip("Imports 6-sided skybox material from <Half-Life Folder>/<mod>/gfx/env/<skyname>*.tga if available.")]
+        public bool importSkybox = true;
+
+        [Tooltip("Assigns the imported skybox material to RenderSettings.skybox when spawning into a scene.")]
+        public bool applySkyboxToScene = true;
+
+        [Header("Entities")]
+        [Tooltip("Imports all BSP entities from LUMP_ENTITIES (brush entities and point entities with BspEntity metadata).")]
+        public bool importEntities = true;
+
+        [Tooltip("Also creates Unity Light components for light / light_spot / light_environment entities (off by default because BSP lightmaps are already baked).")]
+        public bool createUnityLightsForLightEntities = false;
+
+        [Tooltip("Attempts to load .mdl models referenced by entities from the configured Half-Life folder (requires MdlPlayerImporter plugin).")]
+        public bool importEntityModels = true;
+
+        public BspImportOptions Clone()
+        {
+            return (BspImportOptions)MemberwiseClone();
+        }
+    }
+}
