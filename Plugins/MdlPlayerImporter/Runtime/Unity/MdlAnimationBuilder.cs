@@ -15,6 +15,18 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             MdlImportOptions options,
             out Avatar genericAvatar)
         {
+            return BuildAnimations(root, armature, data, bones, options, null, out genericAvatar);
+        }
+
+        public static List<AnimationClip> BuildAnimations(
+            GameObject root,
+            Transform armature,
+            MdlData data,
+            Transform[] bones,
+            MdlImportOptions options,
+            Action<AnimationClip, AnimationEvent[]> setClipEvents,
+            out Avatar genericAvatar)
+        {
             genericAvatar = null;
             var clips = new List<AnimationClip>();
 
@@ -127,7 +139,10 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                             functionName = $"OnMdlAnimEvent_{ev.EventId}"
                         };
                     }
-                    clip.events = animEvents;
+                    if (setClipEvents != null)
+                        setClipEvents(clip, animEvents);
+                    else
+                        clip.events = animEvents;
                 }
 
                 clips.Add(clip);

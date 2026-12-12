@@ -45,7 +45,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                     }
                 }
 
-                MdlBuildResult build = MdlPlayerModelBuilder.Build(mdlData, options);
+                MdlBuildResult build = MdlPlayerModelBuilder.Build(mdlData, options, AnimationUtility.SetAnimationEvents);
 
                 ctx.AddObjectToAsset("root", build.Root);
                 ctx.SetMainObject(build.Root);
