@@ -57,6 +57,8 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 resolver,
                 (clip, events) => AnimationUtility.SetAnimationEvents(clip, events));
 
+            ApplyOcclusionStaticFlags(result, options);
+
             ctx.AddObjectToAsset("root", result.Root);
             ctx.SetMainObject(result.Root);
 
@@ -92,6 +94,40 @@ namespace HalfLifeTools.BspMapImporter.Editor
                     $"Could not locate {result.MissingEntityModels.Count} entity .mdl file(s): " +
                     string.Join(", ", result.MissingEntityModels) +
                     ". Check Half-Life Tools > Settings.");
+            }
+        }
+
+        internal static void ApplyOcclusionStaticFlags(BspBuildResult result, BspImportOptions options)
+        {
+            if (result == null || options == null || !options.markStaticForOcclusionCulling)
+                return;
+
+            if (result.OccluderObjects != null)
+            {
+                for (int i = 0; i < result.OccluderObjects.Count; i++)
+                {
+                    GameObject go = result.OccluderObjects[i];
+                    if (go != null)
+                    {
+                        GameObjectUtility.SetStaticEditorFlags(
+                            go,
+                            StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+                    }
+                }
+            }
+
+            if (result.OccludeeObjects != null)
+            {
+                for (int i = 0; i < result.OccludeeObjects.Count; i++)
+                {
+                    GameObject go = result.OccludeeObjects[i];
+                    if (go != null)
+                    {
+                        GameObjectUtility.SetStaticEditorFlags(
+                            go,
+                            StaticEditorFlags.OccludeeStatic);
+                    }
+                }
             }
         }
 

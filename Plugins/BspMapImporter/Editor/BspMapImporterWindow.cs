@@ -126,6 +126,23 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 _options.illusionaryColliderMode);
 
             EditorGUILayout.Space(4f);
+            EditorGUILayout.LabelField("Occlusion Culling & Map Splitting", EditorStyles.boldLabel);
+            _options.splitWorldForOcclusionCulling = EditorGUILayout.Toggle(
+                "Split World into Chunks",
+                _options.splitWorldForOcclusionCulling);
+            if (_options.splitWorldForOcclusionCulling)
+            {
+                _options.worldChunkSize = EditorGUILayout.Slider(
+                    "World Chunk Size (m)",
+                    _options.worldChunkSize,
+                    4f,
+                    64f);
+            }
+            _options.markStaticForOcclusionCulling = EditorGUILayout.Toggle(
+                "Mark Occluder/Occludee Static",
+                _options.markStaticForOcclusionCulling);
+
+            EditorGUILayout.Space(4f);
             EditorGUILayout.LabelField("Exact Baked Lightmaps", EditorStyles.boldLabel);
             _options.importLightmaps = EditorGUILayout.Toggle("Import BSP Lightmaps", _options.importLightmaps);
             if (_options.importLightmaps)
@@ -272,6 +289,8 @@ namespace HalfLifeTools.BspMapImporter.Editor
                     resolver,
                     (clip, events) => AnimationUtility.SetAnimationEvents(clip, events));
 
+                BspMapImporter.ApplyOcclusionStaticFlags(result, _options);
+
                 string savedPrefabPath = null;
                 if (_savePrefabAndAssets)
                 {
@@ -307,7 +326,7 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 }
 
                 _lastStatus =
-                    $"Imported '{bspData.MapName}': {result.Meshes.Count} meshes, {result.Materials.Count} materials, " +
+                    $"Imported '{bspData.MapName}': {result.Meshes.Count} meshes ({result.WorldChunkCount} world chunk(s)), {result.Materials.Count} materials, " +
                     $"{result.LightmapAtlases.Count} lightmap atlas(es), {result.CreatedLightBrushCount} light brush(es), " +
                     $"{result.ImportedEntityCount} entities ({result.LoadedEntityModelCount} .mdl props)." +
                     (savedPrefabPath != null ? $"\nSaved Prefab: {savedPrefabPath}" : string.Empty) +
