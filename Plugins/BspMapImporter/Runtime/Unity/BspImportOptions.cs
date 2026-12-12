@@ -56,6 +56,13 @@ namespace HalfLifeTools.BspMapImporter.Unity
         [Tooltip("Also creates Unity Light components for light / light_spot / light_environment entities (off by default because BSP lightmaps are already baked).")]
         public bool createUnityLightsForLightEntities = false;
 
+        [Tooltip("Detects GoldSrc light-emitting brush textures (~, +0~, lights.rad, info_texlights) and creates colored Unity Lights at those light brushes.")]
+        public bool createLightsForLightBrushes = true;
+
+        [Tooltip("Intensity multiplier for Unity Lights created from BSP light brushes.")]
+        [Range(0.1f, 4.0f)]
+        public float lightBrushIntensity = 1.0f;
+
         [Tooltip("Attempts to load .mdl models referenced by entities from the configured Half-Life folder (requires MdlPlayerImporter plugin).")]
         public bool importEntityModels = true;
 

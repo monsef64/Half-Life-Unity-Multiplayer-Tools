@@ -18,6 +18,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
         public List<AnimationClip> Clips { get; set; }
         public int ImportedEntityCount { get; set; }
         public int LoadedEntityModelCount { get; set; }
+        public int CreatedLightBrushCount { get; set; }
         public bool MdlPluginMissing { get; set; }
         public List<string> MissingEntityModels { get; set; }
     }
@@ -26,6 +27,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
     {
         public Func<string, string> ResolveSkyFaceFile { get; set; }
         public Func<string, string> ResolveModelFile { get; set; }
+        public Func<string[]> ResolveRadFiles { get; set; }
     }
 
     /// <summary>
@@ -171,6 +173,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
             int loadedEntityModelCount = 0;
             bool mdlPluginMissing = false;
             var missingEntityModelsSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var targetNameLookup = BuildTargetNameLookup(data.Entities);
 
             if (options.importEntities && data.Entities != null)
             {
@@ -178,7 +181,6 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 Transform pointEntitiesRoot = null;
                 var categoryFolders = new Dictionary<string, Transform>(StringComparer.OrdinalIgnoreCase);
                 var mdlTemplateCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
-                var targetNameLookup = BuildTargetNameLookup(data.Entities);
 
                 try
                 {
@@ -329,6 +331,18 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 }
             }
 
+            int lightBrushCount = 0;
+            if (options.createLightsForLightBrushes)
+            {
+                lightBrushCount = BspLightBrushBuilder.Build(
+                    root.transform,
+                    data,
+                    options,
+                    scale,
+                    resolver?.ResolveRadFiles,
+                    targetNameLookup);
+            }
+
             return new BspBuildResult
             {
                 Root = root,
@@ -340,6 +354,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 Clips = allClips,
                 ImportedEntityCount = entityCount,
                 LoadedEntityModelCount = loadedEntityModelCount,
+                CreatedLightBrushCount = lightBrushCount,
                 MdlPluginMissing = mdlPluginMissing,
                 MissingEntityModels = new List<string>(missingEntityModelsSet)
             };

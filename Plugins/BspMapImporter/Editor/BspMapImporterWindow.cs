@@ -144,6 +144,20 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 _options.applySkyboxToScene = EditorGUILayout.Toggle("Apply Skybox to Scene", _options.applySkyboxToScene);
 
             EditorGUILayout.Space(4f);
+            EditorGUILayout.LabelField("Light Brushes", EditorStyles.boldLabel);
+            _options.createLightsForLightBrushes = EditorGUILayout.Toggle(
+                "Create Lights for Light Brushes",
+                _options.createLightsForLightBrushes);
+            if (_options.createLightsForLightBrushes)
+            {
+                _options.lightBrushIntensity = EditorGUILayout.Slider(
+                    "Light Brush Intensity",
+                    _options.lightBrushIntensity,
+                    0.1f,
+                    4.0f);
+            }
+
+            EditorGUILayout.Space(4f);
             EditorGUILayout.LabelField("Entities", EditorStyles.boldLabel);
             _options.importEntities = EditorGUILayout.Toggle("Import All Entities", _options.importEntities);
             if (_options.importEntities)
@@ -239,7 +253,8 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 var resolver = new BspResourceResolver
                 {
                     ResolveSkyFaceFile = faceBaseName => HalfLifeToolsSettings.ResolveSkyFacePath(faceBaseName, fullPath),
-                    ResolveModelFile = relPath => HalfLifeToolsSettings.ResolveRelativeAssetFile(relPath, fullPath)
+                    ResolveModelFile = relPath => HalfLifeToolsSettings.ResolveRelativeAssetFile(relPath, fullPath),
+                    ResolveRadFiles = () => HalfLifeToolsSettings.ResolveRadFiles(fullPath)
                 };
 
                 BspBuildResult result = BspMapBuilder.Build(
@@ -284,7 +299,8 @@ namespace HalfLifeTools.BspMapImporter.Editor
 
                 _lastStatus =
                     $"Imported '{bspData.MapName}': {result.Meshes.Count} meshes, {result.Materials.Count} materials, " +
-                    $"{result.LightmapAtlases.Count} lightmap atlas(es), {result.ImportedEntityCount} entities ({result.LoadedEntityModelCount} .mdl props)." +
+                    $"{result.LightmapAtlases.Count} lightmap atlas(es), {result.CreatedLightBrushCount} light brush(es), " +
+                    $"{result.ImportedEntityCount} entities ({result.LoadedEntityModelCount} .mdl props)." +
                     (savedPrefabPath != null ? $"\nSaved Prefab: {savedPrefabPath}" : string.Empty) +
                     missingTexMsg +
                     mdlWarningMsg;
