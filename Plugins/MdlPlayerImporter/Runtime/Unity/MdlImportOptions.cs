@@ -31,6 +31,9 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         public bool onlyDefaultBodyPartModels = false;
 
         [Header("Animations")]
+        [Tooltip("Imports MDL skeletal animations as Unity AnimationClips.")]
+        public bool importAnimations = true;
+
         [Tooltip("Legacy attaches Unity's Animation component for direct playback. Generic creates a Generic Avatar + Animator.")]
         public MdlAnimationMode animationMode = MdlAnimationMode.Legacy;
 
