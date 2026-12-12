@@ -39,7 +39,6 @@ Copy the `Plugins/MdlPlayerImporter` folder into your Unity project's `Assets/Pl
 3. Configure the options:
    - **Include Animations** *(on by default)*: Imports all skeletal animation sequences (and `*01.mdl` sequence groups).
    - **Generate Hitboxes** *(off by default)*: Imports MDL hitboxes as bone-attached `BoxCollider`s.
-   - **Generate Ragdoll** *(off by default)*: Builds a physics ragdoll (`Rigidbody`, `Collider`, `CharacterJoint`, and `MdlRagdollController`) on Half-Life `Bip01` player bones.
 4. Click **Import Model** to generate editable Textures, Legacy Diffuse Materials, Meshes, Animations, and a `.prefab` inside your chosen `Assets/` output folder.
 
 ### Option B: Direct `.mdl` Asset Import
@@ -50,7 +49,7 @@ Copy the `Plugins/MdlPlayerImporter` folder into your Unity project's `Assets/Pl
    - **Include Animations / Animation Mode**: Toggle animations or switch between `Legacy` (`Animation`) and `Generic` (`Animator` + Generic `Avatar`).
    - **Zero Motion Bone Movement**: Keeps walk/run cycles centered in place for multiplayer movement controllers.
    - **Cutout Diffuse For Masked Textures**: Uses `Legacy Shaders/Transparent/Cutout/Diffuse` for masked/alpha textures; uncheck to use `Legacy Shaders/Diffuse` for every material.
-   - **Generate Hitboxes / Generate Ragdoll**: Optional hitbox `BoxCollider`s and `Bip01` physics ragdoll generation.
+   - **Generate Hitboxes**: Optional hitbox `BoxCollider`s on target bones.
 3. Drag the imported prefab into your scene.
 
 ### Runtime Loading (Optional)

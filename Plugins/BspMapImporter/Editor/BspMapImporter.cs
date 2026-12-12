@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using HalfLifeTools.BspMapImporter.Bsp;
+using HalfLifeTools.BspMapImporter.Unity;
+using UnityEditor;
+using UnityEngine;
+#if UNITY_2020_2_OR_NEWER
+using UnityEditor.AssetImporters;
+#else
+using UnityEditor.Experimental.AssetImporters;
+#endif
+
+namespace HalfLifeTools.BspMapImporter.Editor
+{
+    /// <summary>
+    /// Unity ScriptedImporter for GoldSrc (.bsp v30) maps placed inside Assets/.
+    /// </summary>
+    [ScriptedImporter(1, "bsp")]
+    public sealed class BspMapImporter : ScriptedImporter
+    {
+        public BspImportOptions options = new BspImportOptions();
+
+        public override void OnImportAsset(AssetImportContext ctx)
+        {
+            string fullPath = Path.GetFullPath(ctx.assetPath);
+            if (!File.Exists(fullPath))
+            {
+                ctx.LogImportError($"BSP file not found: {fullPath}");
+                return;
+            }
+
+            List<string> searchFolders = HalfLifeToolsSettings.GetSearchFoldersForCurrentConfig(fullPath);
+
+            BspData bspData;
+            try
+            {
+                var parser = new BspV30Parser();
+                bspData = parser.Parse(fullPath, searchFolders);
+            }
+            catch (Exception ex)
+            {
+                ctx.LogImportError($"Failed to parse GoldSrc BSP '{ctx.assetPath}': {ex.Message}");
+                return;
+            }
+
+            var resolver = new BspResourceResolver
+            {
+                ResolveSkyFaceFile = faceBaseName => HalfLifeToolsSettings.ResolveSkyFacePath(faceBaseName, fullPath),
+                ResolveModelFile = relPath => HalfLifeToolsSettings.ResolveRelativeAssetFile(relPath, fullPath)
+            };
+
+            BspBuildResult result = BspMapBuilder.Build(
+                bspData,
+                options,
+                resolver,
+                (clip, events) => AnimationUtility.SetAnimationEvents(clip, events));
+
+            ctx.AddObjectToAsset("root", result.Root);
+            ctx.SetMainObject(result.Root);
+
+            AddAssetsWithUniqueIds(ctx, "tex", result.Textures);
+            AddAssetsWithUniqueIds(ctx, "lm", result.LightmapAtlases);
+            AddAssetsWithUniqueIds(ctx, "mat", result.Materials);
+            AddAssetsWithUniqueIds(ctx, "mesh", result.Meshes);
+            AddAssetsWithUniqueIds(ctx, "clip", result.Clips);
+
+            if (result.SkyboxMaterial != null)
+                ctx.AddObjectToAsset("skybox_mat", result.SkyboxMaterial);
+
+            if (bspData.MissingWads != null && bspData.MissingWads.Count > 0)
+            {
+                ctx.LogImportWarning(
+                    $"Map '{bspData.MapName}' references WAD file(s) not found in Half-Life Settings or map folder: " +
+                    string.Join(", ", bspData.MissingWads) +
+                    ". Configure Half-Life Tools > Settings to resolve external WAD textures.");
+            }
+        }
+
+        private static void AddAssetsWithUniqueIds<T>(AssetImportContext ctx, string prefix, List<T> objects)
+            where T : UnityEngine.Object
+        {
+            if (objects == null)
+                return;
+
+            var seen = new HashSet<UnityEngine.Object>();
+            for (int i = 0; i < objects.Count; i++)
+            {
+                T obj = objects[i];
+                if (obj == null || !seen.Add(obj))
+                    continue;
+
+                string safeName = string.IsNullOrWhiteSpace(obj.name) ? $"{prefix}_{i}" : obj.name;
+                ctx.AddObjectToAsset($"{prefix}_{i}_{safeName}", obj);
+            }
+        }
+    }
+}

@@ -48,11 +48,10 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 DrawProperty("textureFilterMode", "Texture Filter Mode");
 
                 EditorGUILayout.Space(6f);
-                EditorGUILayout.LabelField("Player HitBoxes, Attachments & Ragdoll", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Player HitBoxes & Attachments", EditorStyles.boldLabel);
                 DrawProperty("importHitBoxes", "Generate Hitboxes");
                 DrawProperty("hitBoxCollidersAsTriggers", "HitBox Colliders As Triggers");
                 DrawProperty("importAttachments", "Import Attachments");
-                DrawProperty("generateRagdoll", "Generate Ragdoll");
             }
 
             EditorGUILayout.Space(8f);

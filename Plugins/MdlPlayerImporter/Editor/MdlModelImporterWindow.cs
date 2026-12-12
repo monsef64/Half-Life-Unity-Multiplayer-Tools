@@ -10,7 +10,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
     /// <summary>
     /// Unity Editor window accessible from Half-Life Tools > Model Importer.
     /// Allows picking any .mdl file and importing it as a Unity Prefab with Legacy Diffuse
-    /// materials, optional animations, optional hitboxes, and optional ragdoll physics.
+    /// materials, optional animations, and optional hitboxes.
     /// </summary>
     public sealed class MdlModelImporterWindow : EditorWindow
     {
@@ -19,7 +19,6 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
         [SerializeField] private bool _includeAnimations = true;
         [SerializeField] private bool _generateHitBoxes = false;
-        [SerializeField] private bool _generateRagdoll = false;
         [SerializeField] private bool _spawnInScene = true;
 
         [SerializeField] private bool _showAdvanced = false;
@@ -56,10 +55,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             _mdlFilePath = EditorGUILayout.TextField("MDL Path", _mdlFilePath);
             if (GUILayout.Button("Browse...", GUILayout.Width(80f)))
             {
-                string initialDir = !string.IsNullOrEmpty(_mdlFilePath) && File.Exists(_mdlFilePath)
-                    ? Path.GetDirectoryName(_mdlFilePath)
-                    : Application.dataPath;
-
+                string initialDir = GetInitialMdlBrowseDirectory();
                 string picked = EditorUtility.OpenFilePanel("Select Half-Life .mdl File", initialDir, "mdl");
                 if (!string.IsNullOrEmpty(picked))
                     _mdlFilePath = picked;
@@ -96,7 +92,6 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             EditorGUILayout.LabelField("Import Options", EditorStyles.boldLabel);
             _includeAnimations = EditorGUILayout.ToggleLeft("Include Animations", _includeAnimations);
             _generateHitBoxes = EditorGUILayout.ToggleLeft("Generate Hitboxes", _generateHitBoxes);
-            _generateRagdoll = EditorGUILayout.ToggleLeft("Generate Ragdoll", _generateRagdoll);
             _spawnInScene = EditorGUILayout.ToggleLeft("Spawn Prefab Into Active Scene", _spawnInScene);
 
             EditorGUILayout.Space(6f);
@@ -224,7 +219,6 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             var options = _advancedOptions.Clone();
             options.importAnimations = _includeAnimations;
             options.importHitBoxes = _generateHitBoxes;
-            options.generateRagdoll = _generateRagdoll;
 
             MdlBuildResult build = null;
             try
@@ -265,7 +259,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 }
 
                 Debug.Log($"[Half-Life Tools] Imported '{modelFolderName}' to '{prefabPath}' " +
-                          $"(Animations: {build.Clips.Count}, HitBoxes: {_generateHitBoxes}, Ragdoll: {_generateRagdoll}).");
+                          $"(Animations: {build.Clips.Count}, HitBoxes: {_generateHitBoxes}).");
             }
             catch (Exception ex)
             {
@@ -393,6 +387,32 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 return "Assets" + normPath.Substring(normDataPath.Length);
 
             return null;
+        }
+
+        private string GetInitialMdlBrowseDirectory()
+        {
+            if (!string.IsNullOrEmpty(_mdlFilePath) && File.Exists(_mdlFilePath))
+                return Path.GetDirectoryName(_mdlFilePath);
+
+            string hlFolder = EditorPrefs.GetString("HalfLifeTools.HalfLifeFolder", string.Empty);
+            if (!string.IsNullOrWhiteSpace(hlFolder) && Directory.Exists(hlFolder))
+            {
+                string mod = EditorPrefs.GetString("HalfLifeTools.ModFolder", "valve");
+                if (!string.IsNullOrWhiteSpace(mod))
+                {
+                    string modModels = Path.Combine(hlFolder, mod.Trim(), "models");
+                    if (Directory.Exists(modModels))
+                        return modModels;
+                }
+
+                string valveModels = Path.Combine(hlFolder, "valve", "models");
+                if (Directory.Exists(valveModels))
+                    return valveModels;
+
+                return hlFolder;
+            }
+
+            return Application.dataPath;
         }
 
         private static string SanitizeAssetName(string rawName, string fallback)
