@@ -76,6 +76,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
         [Tooltip("Attempts to load .mdl models referenced by entities from the configured Half-Life folder (requires MdlPlayerImporter plugin).")]
         public bool importEntityModels = true;
 
+        [Tooltip("Imports skeletal animations for entity .mdl models integrated on the map (off by default to keep map imports fast and static).")]
+        public bool importEntityModelAnimations = false;
+
         public BspImportOptions Clone()
         {
             return (BspImportOptions)MemberwiseClone();

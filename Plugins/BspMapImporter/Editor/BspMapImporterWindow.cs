@@ -171,6 +171,12 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 _options.importEntityModels = EditorGUILayout.Toggle(
                     "Load Entity .mdl Models",
                     _options.importEntityModels);
+                if (_options.importEntityModels)
+                {
+                    _options.importEntityModelAnimations = EditorGUILayout.Toggle(
+                        "Import Entity .mdl Animations",
+                        _options.importEntityModelAnimations);
+                }
             }
 
             EditorGUILayout.Space(12f);

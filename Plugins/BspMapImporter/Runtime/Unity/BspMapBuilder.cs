@@ -303,11 +303,13 @@ namespace HalfLifeTools.BspMapImporter.Unity
                                     if (!string.IsNullOrEmpty(mdlDiskPath))
                                     {
                                         bool isStaticPickup = IsStaticPickupClass(className);
+                                        bool importModelAnimations = options.importEntityModelAnimations && !isStaticPickup;
                                         bool attached = AttachEntityMdlVisual(
                                             entObj.transform,
                                             mdlDiskPath,
                                             scale,
                                             isStaticPickup,
+                                            importModelAnimations,
                                             mdlTemplateCache,
                                             allTextures,
                                             allMaterials,
@@ -1147,6 +1149,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
             string mdlDiskPath,
             float scale,
             bool isStaticPickup,
+            bool importModelAnimations,
             Dictionary<string, GameObject> templateCache,
             List<Texture2D> allTextures,
             List<Material> allMaterials,
@@ -1156,7 +1159,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
             out bool pluginMissing)
         {
             pluginMissing = false;
-            string cacheKey = $"{mdlDiskPath}|{isStaticPickup}";
+            string cacheKey = $"{mdlDiskPath}|{isStaticPickup}|{importModelAnimations}";
 
             if (templateCache.TryGetValue(cacheKey, out GameObject cachedTemplate))
             {
@@ -1189,9 +1192,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 object mdlOptions = Activator.CreateInstance(optionsType);
                 optionsType.GetField("scale")?.SetValue(mdlOptions, scale);
                 optionsType.GetField("importHitBoxes")?.SetValue(mdlOptions, false);
+                optionsType.GetField("importAnimations")?.SetValue(mdlOptions, importModelAnimations);
                 if (isStaticPickup)
                 {
-                    optionsType.GetField("importAnimations")?.SetValue(mdlOptions, false);
                     optionsType.GetField("onlyDefaultBodyPartModels")?.SetValue(mdlOptions, true);
                     optionsType.GetField("importAttachments")?.SetValue(mdlOptions, false);
                 }
