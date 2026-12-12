@@ -6,11 +6,36 @@ using UnityEngine;
 namespace HalfLifeTools.MdlPlayerImporter.Unity
 {
     /// <summary>
-    /// Generates a Unity physics ragdoll (Rigidbodies, Colliders, and CharacterJoints)
-    /// for GoldSrc Half-Life player skeletons (Bip01 / standard humanoid bone naming).
+    /// Generates a full-body Unity physics ragdoll (Rigidbodies, Colliders, and CharacterJoints)
+    /// covering all major skeletal body parts of a GoldSrc Half-Life model (Pelvis, Spine segments,
+    /// Neck, Head, Clavicles, UpperArms, Forearms, Hands, Thighs, Calves, Feet, and any additional
+    /// hitbox/skinned body part bones).
     /// </summary>
     public static class MdlRagdollBuilder
     {
+        private enum BoneRole
+        {
+            Generic,
+            Pelvis,
+            Spine,
+            Neck,
+            Head,
+            Clavicle,
+            UpperArm,
+            Forearm,
+            Hand,
+            Thigh,
+            Calf,
+            Foot
+        }
+
+        private struct RagdollBoneEntry
+        {
+            public int Index;
+            public BoneRole Role;
+            public Transform Child;
+        }
+
         public static bool BuildRagdoll(
             GameObject root,
             MdlData data,
@@ -21,108 +46,68 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             if (root == null || bones == null || bones.Length == 0)
                 return false;
 
-            Transform pelvis = FindBone(bones, "Bip01 Pelvis", "Pelvis", "hips");
-            Transform spine = FindBestBone(bones, "Bip01 Spine2", "Bip01 Spine1", "Bip01 Spine", "Chest", "Spine");
-            Transform head = FindBone(bones, "Bip01 Head", "Head");
-
-            Transform lUpperArm = FindBone(bones, "Bip01 L UpperArm", "L UpperArm", "LeftUpperArm", "LeftArm");
-            Transform lForearm = FindBone(bones, "Bip01 L Forearm", "L Forearm", "LeftForearm", "LeftLowerArm");
-            Transform lHand = FindBone(bones, "Bip01 L Hand", "L Hand", "LeftHand");
-
-            Transform rUpperArm = FindBone(bones, "Bip01 R UpperArm", "R UpperArm", "RightUpperArm", "RightArm");
-            Transform rForearm = FindBone(bones, "Bip01 R Forearm", "R Forearm", "RightForearm", "RightLowerArm");
-            Transform rHand = FindBone(bones, "Bip01 R Hand", "R Hand", "RightHand");
-
-            Transform lThigh = FindBone(bones, "Bip01 L Thigh", "L Thigh", "LeftUpLeg", "LeftThigh");
-            Transform lCalf = FindBone(bones, "Bip01 L Calf", "L Calf", "LeftLeg", "LeftCalf");
-            Transform lFoot = FindBone(bones, "Bip01 L Foot", "L Foot", "LeftFoot");
-
-            Transform rThigh = FindBone(bones, "Bip01 R Thigh", "R Thigh", "RightUpLeg", "RightThigh");
-            Transform rCalf = FindBone(bones, "Bip01 R Calf", "R Calf", "RightLeg", "RightCalf");
-            Transform rFoot = FindBone(bones, "Bip01 R Foot", "R Foot", "RightFoot");
-
-            if (pelvis == null)
-            {
-                Debug.LogWarning($"[MdlRagdollBuilder] Could not find Pelvis/Hips bone on '{root.name}'. Ragdoll generation skipped.");
-                return false;
-            }
-
             float unitScale = scale > 0f ? scale : GoldSrcCoordinates.DefaultScale;
             float unitFactor = unitScale / GoldSrcCoordinates.DefaultScale;
 
+            int[] vertCounts = CountSkinnedVerticesPerBone(data, bones.Length);
+            bool[] hasHitBox = BuildHitBoxBoneMask(data, bones.Length);
+            var childrenByBone = BuildChildrenMap(bones);
+
+            int rootRagdollBoneIdx = FindRagdollRootBoneIndex(bones, hasHitBox, vertCounts);
+            if (rootRagdollBoneIdx < 0)
+            {
+                Debug.LogWarning($"[MdlRagdollBuilder] Could not determine a root bone for '{root.name}'. Ragdoll generation skipped.");
+                return false;
+            }
+
             var bodies = new List<Rigidbody>();
             var colliders = new List<Collider>();
-            var boneIndexLookup = BuildBoneIndexLookup(bones);
+            var rigidbodyByBone = new Dictionary<int, Rigidbody>();
+            var includedBones = new List<RagdollBoneEntry>();
 
-            // Pelvis (root ragdoll body)
-            Rigidbody pelvisRb = AddBoxBody(
-                pelvis,
-                FindHitBoxBounds(data, boneIndexLookup, pelvis, unitScale),
-                new Vector3(0.28f, 0.20f, 0.22f) * unitFactor,
-                18f,
-                bodies,
-                colliders);
-
-            // Spine / Chest
-            Rigidbody chestRb = pelvisRb;
-            if (spine != null && spine != pelvis)
+            // Pass 1: Create Colliders and Rigidbodies for all body-part bones
+            for (int i = 0; i < bones.Length; i++)
             {
-                chestRb = AddBoxBody(
-                    spine,
-                    FindHitBoxBounds(data, boneIndexLookup, spine, unitScale),
-                    new Vector3(0.32f, 0.28f, 0.22f) * unitFactor,
-                    18f,
-                    bodies,
-                    colliders);
+                Transform bone = bones[i];
+                if (bone == null)
+                    continue;
 
-                AddJoint(spine.gameObject, pelvisRb, Vector3.right, Vector3.forward, -25f, 25f, 25f, 20f);
+                BoneRole role = ClassifyBone(bone.name);
+                bool isRoot = i == rootRagdollBoneIdx;
+
+                if (!isRoot && !ShouldIncludeBone(bone.name, role, hasHitBox[i], vertCounts[i], childrenByBone[i].Count))
+                    continue;
+
+                Bounds? hitBoxBounds = FindHitBoxBounds(data, i, unitScale);
+                Transform primaryChild = GetPrimaryChild(bones, childrenByBone[i]);
+
+                Collider col = CreateColliderForBone(bone, primaryChild, role, hitBoxBounds, unitFactor);
+                if (col != null)
+                    colliders.Add(col);
+
+                float mass = GetMassForRole(role);
+                Rigidbody rb = AddRigidbody(bone.gameObject, mass, bodies);
+                rigidbodyByBone[i] = rb;
+                includedBones.Add(new RagdollBoneEntry { Index = i, Role = role, Child = primaryChild });
             }
 
-            // Head
-            if (head != null)
+            if (bodies.Count == 0 || !rigidbodyByBone.TryGetValue(rootRagdollBoneIdx, out Rigidbody rootRb))
             {
-                AddSphereBody(
-                    head,
-                    FindHitBoxBounds(data, boneIndexLookup, head, unitScale),
-                    0.12f * unitFactor,
-                    6f,
-                    bodies,
-                    colliders);
-
-                AddJoint(head.gameObject, chestRb, Vector3.right, Vector3.forward, -35f, 35f, 30f, 25f);
+                Debug.LogWarning($"[MdlRagdollBuilder] No ragdoll body parts were generated for '{root.name}'.");
+                return false;
             }
 
-            // Left Arm
-            Rigidbody lUpperArmRb = AddLimbSegment(
-                lUpperArm, lForearm, 0.065f * unitFactor, 0.26f * unitFactor, 4f,
-                chestRb, -70f, 70f, 75f, 35f, bodies, colliders);
-            AddLimbSegment(
-                lForearm, lHand, 0.055f * unitFactor, 0.25f * unitFactor, 3f,
-                lUpperArmRb, -90f, 10f, 25f, 20f, bodies, colliders);
+            // Pass 2: Connect every non-root ragdoll bone to its nearest ancestor Rigidbody (or rootRb)
+            for (int k = 0; k < includedBones.Count; k++)
+            {
+                var entry = includedBones[k];
+                if (entry.Index == rootRagdollBoneIdx)
+                    continue;
 
-            // Right Arm
-            Rigidbody rUpperArmRb = AddLimbSegment(
-                rUpperArm, rForearm, 0.065f * unitFactor, 0.26f * unitFactor, 4f,
-                chestRb, -70f, 70f, 75f, 35f, bodies, colliders);
-            AddLimbSegment(
-                rForearm, rHand, 0.055f * unitFactor, 0.25f * unitFactor, 3f,
-                rUpperArmRb, -90f, 10f, 25f, 20f, bodies, colliders);
-
-            // Left Leg
-            Rigidbody lThighRb = AddLimbSegment(
-                lThigh, lCalf, 0.085f * unitFactor, 0.38f * unitFactor, 8f,
-                pelvisRb, -60f, 75f, 45f, 25f, bodies, colliders);
-            AddLimbSegment(
-                lCalf, lFoot, 0.068f * unitFactor, 0.38f * unitFactor, 5f,
-                lThighRb, -95f, 10f, 15f, 10f, bodies, colliders);
-
-            // Right Leg
-            Rigidbody rThighRb = AddLimbSegment(
-                rThigh, rCalf, 0.085f * unitFactor, 0.38f * unitFactor, 8f,
-                pelvisRb, -60f, 75f, 45f, 25f, bodies, colliders);
-            AddLimbSegment(
-                rCalf, rFoot, 0.068f * unitFactor, 0.38f * unitFactor, 5f,
-                rThighRb, -95f, 10f, 15f, 10f, bodies, colliders);
+                Rigidbody parentRb = FindNearestAncestorRigidbody(data, bones, entry.Index, rigidbodyByBone) ?? rootRb;
+                if (parentRb != null && parentRb != rigidbodyByBone[entry.Index])
+                    AddJointForRole(bones[entry.Index], entry.Child, parentRb, entry.Role);
+            }
 
             var controller = root.GetComponent<MdlRagdollController>();
             if (controller == null)
@@ -132,105 +117,288 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             return true;
         }
 
-        private static Rigidbody AddLimbSegment(
-            Transform bone,
-            Transform childBone,
-            float radius,
-            float fallbackLength,
-            float mass,
-            Rigidbody parentBody,
-            float lowTwist,
-            float highTwist,
-            float swing1,
-            float swing2,
-            List<Rigidbody> bodies,
-            List<Collider> colliders)
+        private static int FindRagdollRootBoneIndex(Transform[] bones, bool[] hasHitBox, int[] vertCounts)
         {
-            if (bone == null)
-                return null;
-
-            Vector3 localDir = Vector3.right * fallbackLength;
-            if (childBone != null)
+            // Prefer Pelvis/Hips if present
+            for (int i = 0; i < bones.Length; i++)
             {
-                Vector3 toChild = bone.InverseTransformPoint(childBone.position);
-                if (toChild.sqrMagnitude > 0.0001f)
-                    localDir = toChild;
+                if (bones[i] == null) continue;
+                if (ClassifyBone(bones[i].name) == BoneRole.Pelvis)
+                    return i;
             }
 
-            float length = Mathf.Max(localDir.magnitude, radius * 2f);
-            int directionAxis = GetMajorAxis(localDir);
+            // If bone 0 is a wrapper like "Bip01" whose child has hitboxes/children, check children first
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null) continue;
+                if (hasHitBox[i] || vertCounts[i] > 0)
+                    return i;
+            }
+
+            return bones.Length > 0 ? 0 : -1;
+        }
+
+        private static bool ShouldIncludeBone(
+            string boneName,
+            BoneRole role,
+            bool hasHitBox,
+            int skinnedVertCount,
+            int childCount)
+        {
+            if (IsIgnoredLeafDetailBone(boneName))
+                return false;
+
+            if (role != BoneRole.Generic)
+                return true;
+
+            if (hasHitBox)
+                return true;
+
+            return skinnedVertCount > 0 && childCount > 0;
+        }
+
+        private static bool IsIgnoredLeafDetailBone(string boneName)
+        {
+            if (string.IsNullOrEmpty(boneName))
+                return false;
+
+            return boneName.IndexOf("Finger", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   boneName.IndexOf("Toe", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   boneName.IndexOf("Dummy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   boneName.IndexOf("Nub", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   boneName.IndexOf("Attachment", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static BoneRole ClassifyBone(string boneName)
+        {
+            if (string.IsNullOrEmpty(boneName))
+                return BoneRole.Generic;
+
+            if (ContainsAny(boneName, "Pelvis", "Hips"))
+                return BoneRole.Pelvis;
+            if (ContainsAny(boneName, "Spine", "Chest", "Torso"))
+                return BoneRole.Spine;
+            if (ContainsAny(boneName, "Neck"))
+                return BoneRole.Neck;
+            if (ContainsAny(boneName, "Head"))
+                return BoneRole.Head;
+            if (ContainsAny(boneName, "Clavicle", "Collar"))
+                return BoneRole.Clavicle;
+            if (ContainsAny(boneName, "UpperArm", "UpArm", "Shoulder"))
+                return BoneRole.UpperArm;
+            if (ContainsAny(boneName, "Forearm", "LowerArm", "LoArm", "Elbow"))
+                return BoneRole.Forearm;
+            if (ContainsAny(boneName, "Hand", "Wrist"))
+                return BoneRole.Hand;
+            if (ContainsAny(boneName, "Thigh", "UpLeg", "UpperLeg"))
+                return BoneRole.Thigh;
+            if (ContainsAny(boneName, "Calf", "Shin", "LowerLeg", "LoLeg", "Knee"))
+                return BoneRole.Calf;
+            if (ContainsAny(boneName, "Foot", "Ankle"))
+                return BoneRole.Foot;
+
+            return BoneRole.Generic;
+        }
+
+        private static Collider CreateColliderForBone(
+            Transform bone,
+            Transform primaryChild,
+            BoneRole role,
+            Bounds? hitBoxBounds,
+            float unitFactor)
+        {
+            if (role == BoneRole.Head)
+            {
+                var sphere = bone.gameObject.AddComponent<SphereCollider>();
+                sphere.isTrigger = false;
+                float minRadius = 0.09f * unitFactor;
+                if (hitBoxBounds.HasValue)
+                {
+                    sphere.center = hitBoxBounds.Value.center;
+                    Vector3 s = hitBoxBounds.Value.size;
+                    sphere.radius = Mathf.Max(minRadius, Mathf.Max(s.x, Mathf.Max(s.y, s.z)) * 0.48f);
+                }
+                else
+                {
+                    sphere.center = new Vector3(0.06f * unitFactor, 0f, 0f);
+                    sphere.radius = 0.11f * unitFactor;
+                }
+                return sphere;
+            }
+
+            if (role == BoneRole.Pelvis || role == BoneRole.Spine || role == BoneRole.Hand || role == BoneRole.Foot)
+            {
+                var box = bone.gameObject.AddComponent<BoxCollider>();
+                box.isTrigger = false;
+                Vector3 fallbackSize = GetFallbackBoxSize(role, unitFactor);
+
+                if (hitBoxBounds.HasValue)
+                {
+                    box.center = hitBoxBounds.Value.center;
+                    // Slightly inset spine boxes so multi-segment spines don't overlap at rest
+                    float shrink = role == BoneRole.Spine ? 0.85f : 0.95f;
+                    box.size = Vector3.Max(hitBoxBounds.Value.size * shrink, fallbackSize * 0.4f);
+                }
+                else
+                {
+                    Vector3 localToChild = GetLocalDirectionToChild(bone, primaryChild, fallbackSize.magnitude * 0.5f);
+                    box.center = (role == BoneRole.Hand || role == BoneRole.Foot) ? localToChild * 0.5f : Vector3.zero;
+                    box.size = fallbackSize;
+                }
+                return box;
+            }
+
+            // Limbs, neck, clavicles, generic bones -> CapsuleCollider
+            float fallbackRadius = GetFallbackCapsuleRadius(role, unitFactor);
+            float fallbackLength = GetFallbackCapsuleLength(role, unitFactor);
 
             var cap = bone.gameObject.AddComponent<CapsuleCollider>();
             cap.isTrigger = false;
-            cap.direction = directionAxis;
-            cap.radius = radius;
-            cap.height = length;
-            cap.center = localDir * 0.5f;
-            colliders.Add(cap);
 
-            Rigidbody rb = AddRigidbody(bone.gameObject, mass, bodies);
-
-            if (parentBody != null)
-            {
-                Vector3 primary = localDir.normalized;
-                Vector3 ortho1 = Mathf.Abs(Vector3.Dot(primary, Vector3.up)) < 0.9f
-                    ? Vector3.Cross(primary, Vector3.up).normalized
-                    : Vector3.Cross(primary, Vector3.forward).normalized;
-                Vector3 ortho2 = Vector3.Cross(primary, ortho1).normalized;
-
-                AddJoint(bone.gameObject, parentBody, ortho1, ortho2, lowTwist, highTwist, swing1, swing2);
-            }
-
-            return rb;
-        }
-
-        private static Rigidbody AddBoxBody(
-            Transform bone,
-            Bounds? hitBoxBounds,
-            Vector3 fallbackSize,
-            float mass,
-            List<Rigidbody> bodies,
-            List<Collider> colliders)
-        {
-            var box = bone.gameObject.AddComponent<BoxCollider>();
-            box.isTrigger = false;
             if (hitBoxBounds.HasValue)
             {
-                box.center = hitBoxBounds.Value.center;
-                box.size = Vector3.Max(hitBoxBounds.Value.size, fallbackSize * 0.5f);
+                Vector3 size = hitBoxBounds.Value.size;
+                int majorAxis = GetMajorAxis(size);
+                float majorLen = size[majorAxis];
+                float minorMax = 0f;
+                for (int a = 0; a < 3; a++)
+                {
+                    if (a != majorAxis)
+                        minorMax = Mathf.Max(minorMax, size[a]);
+                }
+
+                float radius = Mathf.Max(fallbackRadius * 0.5f, minorMax * 0.45f);
+                cap.direction = majorAxis;
+                cap.center = hitBoxBounds.Value.center;
+                cap.radius = radius;
+                cap.height = Mathf.Max(majorLen * 0.95f, radius * 2f);
             }
             else
             {
-                box.center = Vector3.zero;
-                box.size = fallbackSize;
+                Vector3 localDir = GetLocalDirectionToChild(bone, primaryChild, fallbackLength);
+                cap.direction = GetMajorAxis(localDir);
+                cap.center = localDir * 0.5f;
+                cap.radius = fallbackRadius;
+                cap.height = Mathf.Max(localDir.magnitude, fallbackRadius * 2f);
             }
-            colliders.Add(box);
-            return AddRigidbody(bone.gameObject, mass, bodies);
+
+            return cap;
         }
 
-        private static Rigidbody AddSphereBody(
-            Transform bone,
-            Bounds? hitBoxBounds,
-            float fallbackRadius,
-            float mass,
-            List<Rigidbody> bodies,
-            List<Collider> colliders)
+        private static void AddJointForRole(Transform bone, Transform primaryChild, Rigidbody connectedBody, BoneRole role)
         {
-            var sphere = bone.gameObject.AddComponent<SphereCollider>();
-            sphere.isTrigger = false;
-            if (hitBoxBounds.HasValue)
+            Vector3 localDir = GetLocalDirectionToChild(bone, primaryChild, 0.2f);
+            Vector3 primary = localDir.sqrMagnitude > 0.0001f ? localDir.normalized : Vector3.right;
+            Vector3 axis = Mathf.Abs(Vector3.Dot(primary, Vector3.up)) < 0.9f
+                ? Vector3.Cross(primary, Vector3.up).normalized
+                : Vector3.Cross(primary, Vector3.forward).normalized;
+            Vector3 swingAxis = Vector3.Cross(primary, axis).normalized;
+
+            GetJointLimitsForRole(role, out float lowTwist, out float highTwist, out float swing1, out float swing2);
+
+            var joint = bone.gameObject.AddComponent<CharacterJoint>();
+            joint.connectedBody = connectedBody;
+            joint.axis = axis;
+            joint.swingAxis = swingAxis;
+            joint.lowTwistLimit = new SoftJointLimit { limit = lowTwist };
+            joint.highTwistLimit = new SoftJointLimit { limit = highTwist };
+            joint.swing1Limit = new SoftJointLimit { limit = swing1 };
+            joint.swing2Limit = new SoftJointLimit { limit = swing2 };
+            joint.enableProjection = true;
+            joint.enableCollision = false;
+        }
+
+        private static void GetJointLimitsForRole(
+            BoneRole role,
+            out float lowTwist,
+            out float highTwist,
+            out float swing1,
+            out float swing2)
+        {
+            switch (role)
             {
-                sphere.center = hitBoxBounds.Value.center;
-                Vector3 s = hitBoxBounds.Value.size;
-                sphere.radius = Mathf.Max(fallbackRadius * 0.75f, Mathf.Max(s.x, Mathf.Max(s.y, s.z)) * 0.5f);
+                case BoneRole.Spine:
+                    lowTwist = -20f; highTwist = 20f; swing1 = 20f; swing2 = 15f; break;
+                case BoneRole.Neck:
+                    lowTwist = -25f; highTwist = 25f; swing1 = 25f; swing2 = 20f; break;
+                case BoneRole.Head:
+                    lowTwist = -35f; highTwist = 35f; swing1 = 30f; swing2 = 25f; break;
+                case BoneRole.Clavicle:
+                    lowTwist = -15f; highTwist = 15f; swing1 = 15f; swing2 = 15f; break;
+                case BoneRole.UpperArm:
+                    lowTwist = -70f; highTwist = 70f; swing1 = 75f; swing2 = 40f; break;
+                case BoneRole.Forearm:
+                    lowTwist = -95f; highTwist = 10f; swing1 = 20f; swing2 = 15f; break;
+                case BoneRole.Hand:
+                    lowTwist = -35f; highTwist = 35f; swing1 = 35f; swing2 = 25f; break;
+                case BoneRole.Thigh:
+                    lowTwist = -60f; highTwist = 75f; swing1 = 45f; swing2 = 25f; break;
+                case BoneRole.Calf:
+                    lowTwist = -95f; highTwist = 10f; swing1 = 15f; swing2 = 10f; break;
+                case BoneRole.Foot:
+                    lowTwist = -35f; highTwist = 35f; swing1 = 25f; swing2 = 20f; break;
+                default:
+                    lowTwist = -35f; highTwist = 35f; swing1 = 35f; swing2 = 30f; break;
             }
-            else
+        }
+
+        private static float GetMassForRole(BoneRole role)
+        {
+            switch (role)
             {
-                sphere.center = new Vector3(fallbackRadius * 0.5f, 0f, 0f);
-                sphere.radius = fallbackRadius;
+                case BoneRole.Pelvis: return 14f;
+                case BoneRole.Spine: return 7f;
+                case BoneRole.Neck: return 2f;
+                case BoneRole.Head: return 5f;
+                case BoneRole.Clavicle: return 2f;
+                case BoneRole.UpperArm: return 3.5f;
+                case BoneRole.Forearm: return 2.5f;
+                case BoneRole.Hand: return 1f;
+                case BoneRole.Thigh: return 7f;
+                case BoneRole.Calf: return 4.5f;
+                case BoneRole.Foot: return 1.5f;
+                default: return 2f;
             }
-            colliders.Add(sphere);
-            return AddRigidbody(bone.gameObject, mass, bodies);
+        }
+
+        private static Vector3 GetFallbackBoxSize(BoneRole role, float unitFactor)
+        {
+            switch (role)
+            {
+                case BoneRole.Pelvis: return new Vector3(0.26f, 0.18f, 0.20f) * unitFactor;
+                case BoneRole.Spine: return new Vector3(0.26f, 0.16f, 0.18f) * unitFactor;
+                case BoneRole.Hand: return new Vector3(0.10f, 0.05f, 0.08f) * unitFactor;
+                case BoneRole.Foot: return new Vector3(0.12f, 0.08f, 0.20f) * unitFactor;
+                default: return new Vector3(0.14f, 0.14f, 0.14f) * unitFactor;
+            }
+        }
+
+        private static float GetFallbackCapsuleRadius(BoneRole role, float unitFactor)
+        {
+            switch (role)
+            {
+                case BoneRole.Thigh: return 0.085f * unitFactor;
+                case BoneRole.Calf: return 0.065f * unitFactor;
+                case BoneRole.UpperArm: return 0.062f * unitFactor;
+                case BoneRole.Forearm: return 0.052f * unitFactor;
+                case BoneRole.Clavicle: return 0.055f * unitFactor;
+                case BoneRole.Neck: return 0.055f * unitFactor;
+                default: return 0.05f * unitFactor;
+            }
+        }
+
+        private static float GetFallbackCapsuleLength(BoneRole role, float unitFactor)
+        {
+            switch (role)
+            {
+                case BoneRole.Thigh: return 0.38f * unitFactor;
+                case BoneRole.Calf: return 0.38f * unitFactor;
+                case BoneRole.UpperArm: return 0.26f * unitFactor;
+                case BoneRole.Forearm: return 0.25f * unitFactor;
+                case BoneRole.Clavicle: return 0.14f * unitFactor;
+                case BoneRole.Neck: return 0.10f * unitFactor;
+                default: return 0.16f * unitFactor;
+            }
         }
 
         private static Rigidbody AddRigidbody(GameObject go, float mass, List<Rigidbody> bodies)
@@ -251,48 +419,132 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             return rb;
         }
 
-        private static void AddJoint(
-            GameObject go,
-            Rigidbody connectedBody,
-            Vector3 axis,
-            Vector3 swingAxis,
-            float lowTwist,
-            float highTwist,
-            float swing1,
-            float swing2)
-        {
-            if (connectedBody == null)
-                return;
-
-            var joint = go.AddComponent<CharacterJoint>();
-            joint.connectedBody = connectedBody;
-            joint.axis = axis;
-            joint.swingAxis = swingAxis;
-            joint.lowTwistLimit = new SoftJointLimit { limit = lowTwist };
-            joint.highTwistLimit = new SoftJointLimit { limit = highTwist };
-            joint.swing1Limit = new SoftJointLimit { limit = swing1 };
-            joint.swing2Limit = new SoftJointLimit { limit = swing2 };
-            joint.enableProjection = true;
-        }
-
-        private static int GetMajorAxis(Vector3 v)
-        {
-            float ax = Mathf.Abs(v.x);
-            float ay = Mathf.Abs(v.y);
-            float az = Mathf.Abs(v.z);
-
-            if (ax >= ay && ax >= az) return 0;
-            if (ay >= ax && ay >= az) return 1;
-            return 2;
-        }
-
-        private static Bounds? FindHitBoxBounds(
+        private static Rigidbody FindNearestAncestorRigidbody(
             MdlData data,
-            Dictionary<Transform, int> boneIndexLookup,
-            Transform bone,
-            float scale)
+            Transform[] bones,
+            int boneIdx,
+            Dictionary<int, Rigidbody> rigidbodyByBone)
         {
-            if (data == null || data.HitBoxes == null || !boneIndexLookup.TryGetValue(bone, out int boneIdx))
+            if (data != null && data.Bones != null && boneIdx >= 0 && boneIdx < data.Bones.Length)
+            {
+                int current = data.Bones[boneIdx].Parent;
+                int safety = 0;
+                while (current >= 0 && current < bones.Length && safety++ < bones.Length)
+                {
+                    if (rigidbodyByBone.TryGetValue(current, out Rigidbody rb))
+                        return rb;
+
+                    int next = data.Bones[current].Parent;
+                    if (next == current)
+                        break;
+                    current = next;
+                }
+            }
+
+            Transform t = bones[boneIdx].parent;
+            while (t != null)
+            {
+                var rb = t.GetComponent<Rigidbody>();
+                if (rb != null)
+                    return rb;
+                t = t.parent;
+            }
+
+            return null;
+        }
+
+        private static Vector3 GetLocalDirectionToChild(Transform bone, Transform childBone, float fallbackLen)
+        {
+            if (childBone != null)
+            {
+                Vector3 toChild = bone.InverseTransformPoint(childBone.position);
+                if (toChild.sqrMagnitude > 0.0001f)
+                    return toChild;
+            }
+            return Vector3.right * fallbackLen;
+        }
+
+        private static Transform GetPrimaryChild(Transform[] bones, List<int> childIndices)
+        {
+            if (childIndices == null || childIndices.Count == 0)
+                return null;
+
+            for (int i = 0; i < childIndices.Count; i++)
+            {
+                int idx = childIndices[i];
+                if (!IsIgnoredLeafDetailBone(bones[idx].name))
+                    return bones[idx];
+            }
+
+            return bones[childIndices[0]];
+        }
+
+        private static List<int>[] BuildChildrenMap(Transform[] bones)
+        {
+            var indexMap = new Dictionary<Transform, int>(bones.Length);
+            var children = new List<int>[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                children[i] = new List<int>();
+                if (bones[i] != null && !indexMap.ContainsKey(bones[i]))
+                    indexMap[bones[i]] = i;
+            }
+
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null || bones[i].parent == null)
+                    continue;
+                if (indexMap.TryGetValue(bones[i].parent, out int parentIdx))
+                    children[parentIdx].Add(i);
+            }
+
+            return children;
+        }
+
+        private static int[] CountSkinnedVerticesPerBone(MdlData data, int boneCount)
+        {
+            var counts = new int[boneCount];
+            if (data == null || data.BodyParts == null)
+                return counts;
+
+            for (int bp = 0; bp < data.BodyParts.Length; bp++)
+            {
+                var models = data.BodyParts[bp].Models;
+                if (models == null) continue;
+                for (int m = 0; m < models.Count; m++)
+                {
+                    var boneIndices = models[m].VertexBoneIndices;
+                    if (boneIndices == null) continue;
+                    for (int v = 0; v < boneIndices.Length; v++)
+                    {
+                        byte b = boneIndices[v];
+                        if (b < boneCount)
+                            counts[b]++;
+                    }
+                }
+            }
+
+            return counts;
+        }
+
+        private static bool[] BuildHitBoxBoneMask(MdlData data, int boneCount)
+        {
+            var mask = new bool[boneCount];
+            if (data == null || data.HitBoxes == null)
+                return mask;
+
+            for (int i = 0; i < data.HitBoxes.Length; i++)
+            {
+                int b = data.HitBoxes[i].Bone;
+                if (b >= 0 && b < boneCount)
+                    mask[b] = true;
+            }
+            return mask;
+        }
+
+        private static Bounds? FindHitBoxBounds(MdlData data, int boneIdx, float scale)
+        {
+            if (data == null || data.HitBoxes == null)
                 return null;
 
             bool found = false;
@@ -327,53 +579,25 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             return found ? combined : (Bounds?)null;
         }
 
-        private static Dictionary<Transform, int> BuildBoneIndexLookup(Transform[] bones)
+        private static int GetMajorAxis(Vector3 v)
         {
-            var dict = new Dictionary<Transform, int>(bones.Length);
-            for (int i = 0; i < bones.Length; i++)
-            {
-                if (bones[i] != null && !dict.ContainsKey(bones[i]))
-                    dict[bones[i]] = i;
-            }
-            return dict;
+            float ax = Mathf.Abs(v.x);
+            float ay = Mathf.Abs(v.y);
+            float az = Mathf.Abs(v.z);
+
+            if (ax >= ay && ax >= az) return 0;
+            if (ay >= ax && ay >= az) return 1;
+            return 2;
         }
 
-        private static Transform FindBone(Transform[] bones, params string[] aliases)
+        private static bool ContainsAny(string text, params string[] needles)
         {
-            for (int a = 0; a < aliases.Length; a++)
+            for (int i = 0; i < needles.Length; i++)
             {
-                string alias = aliases[a];
-                for (int i = 0; i < bones.Length; i++)
-                {
-                    if (bones[i] != null &&
-                        string.Equals(bones[i].name, alias, StringComparison.OrdinalIgnoreCase))
-                        return bones[i];
-                }
+                if (text.IndexOf(needles[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
             }
-
-            for (int a = 0; a < aliases.Length; a++)
-            {
-                string alias = aliases[a];
-                for (int i = 0; i < bones.Length; i++)
-                {
-                    if (bones[i] != null &&
-                        bones[i].name.IndexOf(alias, StringComparison.OrdinalIgnoreCase) >= 0)
-                        return bones[i];
-                }
-            }
-
-            return null;
-        }
-
-        private static Transform FindBestBone(Transform[] bones, params string[] orderedPriorityNames)
-        {
-            for (int p = 0; p < orderedPriorityNames.Length; p++)
-            {
-                Transform match = FindBone(bones, orderedPriorityNames[p]);
-                if (match != null)
-                    return match;
-            }
-            return null;
+            return false;
         }
     }
 }
