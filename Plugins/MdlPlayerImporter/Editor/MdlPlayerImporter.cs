@@ -12,7 +12,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
     /// Unity ScriptedImporter for GoldSrc (Half-Life 1) player .mdl files with animations,
     /// hitboxes, attachments, bodygroups, and Unity Legacy Diffuse materials.
     /// </summary>
-    [ScriptedImporter(1, "mdl")]
+    [ScriptedImporter(2, "mdl")]
     public sealed class MdlPlayerImporter : ScriptedImporter
     {
         public MdlImportOptions options = new MdlImportOptions();
@@ -45,7 +45,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                     }
                 }
 
-                MdlBuildResult build = MdlPlayerModelBuilder.Build(mdlData, options);
+                MdlBuildResult build = MdlPlayerModelBuilder.Build(mdlData, options, AnimationUtility.SetAnimationEvents);
 
                 ctx.AddObjectToAsset("root", build.Root);
                 ctx.SetMainObject(build.Root);

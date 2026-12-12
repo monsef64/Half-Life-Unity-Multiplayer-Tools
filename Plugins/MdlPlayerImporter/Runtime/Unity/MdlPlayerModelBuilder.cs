@@ -23,7 +23,10 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
     /// </summary>
     public static class MdlPlayerModelBuilder
     {
-        public static MdlBuildResult Build(MdlData data, MdlImportOptions options = null)
+        public static MdlBuildResult Build(
+            MdlData data,
+            MdlImportOptions options = null,
+            Action<AnimationClip, AnimationEvent[]> setClipEvents = null)
         {
             if (data == null)
                 throw new ArgumentNullException(nameof(data));
@@ -31,7 +34,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             options = options ?? new MdlImportOptions();
             float scale = options.scale > 0f ? options.scale : GoldSrcCoordinates.DefaultScale;
 
-            string rootName = string.IsNullOrWhiteSpace(data.ModelName) ? "MDL_Player" : data.ModelName.Trim();
+            string rootName = CleanObjectName(data.ModelName, "MDL_Player");
             var root = new GameObject(rootName);
 
             var bones = BuildBoneHierarchy(root, data, scale, out Transform armature);
@@ -41,7 +44,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             var materials = MdlMaterialFactory.BuildMaterials(textures, data.Textures, options);
             var meshes = BuildBodyPartMeshes(root, data, bones, materials, options, scale);
 
-            var clips = MdlAnimationBuilder.BuildAnimations(root, armature, data, bones, options, out Avatar genericAvatar);
+            var clips = MdlAnimationBuilder.BuildAnimations(root, armature, data, bones, options, setClipEvents, out Avatar genericAvatar);
 
             if (options.importAttachments)
                 BuildAttachments(root, data, bones, scale);
@@ -200,12 +203,13 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                 Transform bodyPartParent = root.transform;
                 if (data.BodyParts.Length > 1 || bodyPart.Models.Count > 1)
                 {
-                    string bpName = string.IsNullOrWhiteSpace(bodyPart.Name) ? $"bodypart_{bpIdx}" : bodyPart.Name.Trim();
+                    string bpName = CleanObjectName(bodyPart.Name, $"bodypart_{bpIdx}");
                     var bpObj = new GameObject(bpName);
                     bpObj.transform.SetParent(root.transform, false);
                     bodyPartParent = bpObj.transform;
                 }
 
+                var usedChildNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 int modelCount = options.onlyDefaultBodyPartModels ? 1 : bodyPart.Models.Count;
                 for (int mIdx = 0; mIdx < modelCount; mIdx++)
                 {
@@ -213,7 +217,9 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                     if (model.Meshes == null || model.Meshes.Count == 0)
                         continue;
 
-                    var meshObj = new GameObject(string.IsNullOrWhiteSpace(model.Name) ? $"model_{mIdx}" : model.Name.Trim());
+                    string cleanModelName = CleanObjectName(model.Name, $"model_{mIdx}");
+                    string childObjName = MakeUniqueName(cleanModelName, usedChildNames);
+                    var meshObj = new GameObject(childObjName);
                     meshObj.transform.SetParent(bodyPartParent, false);
                     if (mIdx > 0)
                         meshObj.SetActive(false);
@@ -228,14 +234,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                         continue;
                     }
 
-                    string meshName = string.IsNullOrWhiteSpace(model.Name) ? $"mesh_{globalMeshIdx}" : model.Name.Trim();
-                    if (!usedMeshNames.Add(meshName))
-                    {
-                        int suffix = 1;
-                        while (!usedMeshNames.Add($"{meshName}_{suffix}"))
-                            suffix++;
-                        meshName = $"{meshName}_{suffix}";
-                    }
+                    string meshName = MakeUniqueName(CleanObjectName(model.Name, $"mesh_{globalMeshIdx}"), usedMeshNames);
                     mesh.name = meshName;
 
                     var subMaterials = new Material[mesh.subMeshCount];
@@ -483,7 +482,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             for (int i = 0; i < data.Attachments.Length; i++)
             {
                 var att = data.Attachments[i];
-                string attName = string.IsNullOrWhiteSpace(att.Name) ? $"attachment_{i}" : att.Name.Trim();
+                string attName = CleanObjectName(att.Name, $"attachment_{i}");
 
                 var obj = new GameObject(attName);
                 Transform parent = (att.Bone >= 0 && att.Bone < bones.Length)
@@ -518,6 +517,40 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                     Mathf.Abs(max.y - min.y),
                     Mathf.Abs(max.z - min.z));
             }
+        }
+
+        #endregion
+
+        #region Helpers
+
+        private static string CleanObjectName(string rawName, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(rawName))
+                return fallback;
+
+            string cleaned = rawName.Trim().TrimEnd('\0');
+            int slashIdx = cleaned.LastIndexOfAny(new[] { '/', '\\' });
+            if (slashIdx >= 0)
+                cleaned = cleaned.Substring(slashIdx + 1);
+
+            int dotIdx = cleaned.LastIndexOf('.');
+            if (dotIdx > 0)
+                cleaned = cleaned.Substring(0, dotIdx);
+
+            cleaned = cleaned.Trim();
+            return string.IsNullOrEmpty(cleaned) ? fallback : cleaned;
+        }
+
+        private static string MakeUniqueName(string baseName, HashSet<string> usedNames)
+        {
+            if (usedNames.Add(baseName))
+                return baseName;
+
+            int suffix = 1;
+            while (!usedNames.Add($"{baseName}_{suffix}"))
+                suffix++;
+
+            return $"{baseName}_{suffix}";
         }
 
         #endregion
