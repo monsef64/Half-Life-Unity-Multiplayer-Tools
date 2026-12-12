@@ -268,16 +268,16 @@ namespace HalfLifeTools.BspMapImporter.Editor
                     DestroyImmediate(result.Root);
                 }
 
-                string missingWadMsg = (bspData.MissingWads != null && bspData.MissingWads.Count > 0)
-                    ? $"\nMissing WADs: {string.Join(", ", bspData.MissingWads)}"
+                string missingTexMsg = (bspData.MissingTextures != null && bspData.MissingTextures.Count > 0)
+                    ? $"\nMissing WAD textures ({bspData.MissingTextures.Count}): {string.Join(", ", bspData.MissingTextures)}"
                     : string.Empty;
 
                 _lastStatus =
                     $"Imported '{bspData.MapName}': {result.Meshes.Count} meshes, {result.Materials.Count} materials, " +
                     $"{result.LightmapAtlases.Count} lightmap atlas(es), {result.ImportedEntityCount} entities." +
                     (savedPrefabPath != null ? $"\nSaved Prefab: {savedPrefabPath}" : string.Empty) +
-                    missingWadMsg;
-                _lastStatusType = string.IsNullOrEmpty(missingWadMsg) ? MessageType.Info : MessageType.Warning;
+                    missingTexMsg;
+                _lastStatusType = string.IsNullOrEmpty(missingTexMsg) ? MessageType.Info : MessageType.Warning;
             }
             catch (Exception ex)
             {
