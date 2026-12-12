@@ -99,6 +99,12 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                     }
                 }
 
+                if (hasAlpha)
+                {
+                    CleanupChromaKeyBlueFringes(pixels, src.Width, src.Height);
+                    DilateOpaqueRgbIntoTransparentPixels(pixels, src.Width, src.Height);
+                }
+
                 texture2d.SetPixels32(pixels);
                 texture2d.Apply(generateMips, false);
                 textures.Add(texture2d);
@@ -150,6 +156,145 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             }
 
             return materials;
+        }
+
+        private static bool IsNearChromaBlue(byte r, byte g, byte b)
+        {
+            return b >= 200 && r <= 48 && g <= 48 && b > r * 3 && b > g * 3;
+        }
+
+        private static void CleanupChromaKeyBlueFringes(Color32[] pixels, int width, int height)
+        {
+            int total = width * height;
+            bool hasChromaBlueKey = false;
+            var queue = new Queue<int>();
+            var visited = new bool[total];
+
+            for (int i = 0; i < total; i++)
+            {
+                if (pixels[i].a == 0)
+                {
+                    visited[i] = true;
+                    queue.Enqueue(i);
+                    if (IsNearChromaBlue(pixels[i].r, pixels[i].g, pixels[i].b))
+                        hasChromaBlueKey = true;
+                }
+            }
+
+            if (!hasChromaBlueKey)
+                return;
+
+            while (queue.Count > 0)
+            {
+                int idx = queue.Dequeue();
+                int x = idx % width;
+                int y = idx / width;
+
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    int ny = y + dy;
+                    if (ny < 0 || ny >= height) continue;
+
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0) continue;
+                        int nx = x + dx;
+                        if (nx < 0 || nx >= width) continue;
+
+                        int nIdx = ny * width + nx;
+                        if (visited[nIdx]) continue;
+                        visited[nIdx] = true;
+
+                        Color32 c = pixels[nIdx];
+                        if (c.a > 0 && IsNearChromaBlue(c.r, c.g, c.b))
+                        {
+                            pixels[nIdx] = new Color32(c.r, c.g, c.b, 0);
+                            queue.Enqueue(nIdx);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void DilateOpaqueRgbIntoTransparentPixels(Color32[] pixels, int width, int height)
+        {
+            int total = width * height;
+            var valid = new bool[total];
+            int opaqueCount = 0;
+
+            for (int i = 0; i < total; i++)
+            {
+                if (pixels[i].a > 0)
+                {
+                    valid[i] = true;
+                    opaqueCount++;
+                }
+                else
+                {
+                    pixels[i] = new Color32(0, 0, 0, 0);
+                }
+            }
+
+            if (opaqueCount == 0 || opaqueCount == total)
+                return;
+
+            var nextValid = new bool[total];
+            Array.Copy(valid, nextValid, total);
+            var nextPixels = new Color32[total];
+            Array.Copy(pixels, nextPixels, total);
+
+            int maxPasses = Math.Min(16, Math.Max(width, height));
+            for (int pass = 0; pass < maxPasses; pass++)
+            {
+                bool anyFilled = false;
+
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        int idx = y * width + x;
+                        if (valid[idx])
+                            continue;
+
+                        int sumR = 0, sumG = 0, sumB = 0, count = 0;
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            int ny = (y + dy + height) % height;
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                if (dx == 0 && dy == 0) continue;
+                                int nx = (x + dx + width) % width;
+                                int nIdx = ny * width + nx;
+                                if (valid[nIdx])
+                                {
+                                    Color32 nc = pixels[nIdx];
+                                    sumR += nc.r;
+                                    sumG += nc.g;
+                                    sumB += nc.b;
+                                    count++;
+                                }
+                            }
+                        }
+
+                        if (count > 0)
+                        {
+                            nextPixels[idx] = new Color32(
+                                (byte)(sumR / count),
+                                (byte)(sumG / count),
+                                (byte)(sumB / count),
+                                0);
+                            nextValid[idx] = true;
+                            anyFilled = true;
+                        }
+                    }
+                }
+
+                if (!anyFilled)
+                    break;
+
+                Array.Copy(nextPixels, pixels, total);
+                Array.Copy(nextValid, valid, total);
+            }
         }
 
         private static string CleanTextureName(string name, int fallbackIndex)

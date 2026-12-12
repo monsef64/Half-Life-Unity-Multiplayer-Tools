@@ -51,12 +51,14 @@ namespace HalfLifeTools.BspMapImporter.Unity
             public int TexIndex;
             public int AtlasIndex;
             public FaceCategory Category;
+            public byte AlphaByte;
 
             public bool Equals(MaterialBucketKey other)
             {
                 return TexIndex == other.TexIndex &&
                        AtlasIndex == other.AtlasIndex &&
-                       Category == other.Category;
+                       Category == other.Category &&
+                       AlphaByte == other.AlphaByte;
             }
 
             public override bool Equals(object obj)
@@ -71,6 +73,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
                     int hash = TexIndex;
                     hash = (hash * 397) ^ AtlasIndex;
                     hash = (hash * 397) ^ (int)Category;
+                    hash = (hash * 397) ^ AlphaByte;
                     return hash;
                 }
             }
@@ -91,6 +94,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
             string mapName = string.IsNullOrWhiteSpace(data.MapName) ? "HalfLifeMap" : data.MapName.Trim();
             var root = new GameObject(mapName);
 
+            MarkRenderModeAlphaTextures(data);
             var diffuseTextures = BspMaterialFactory.BuildDiffuseTextures(data, options);
             var lightmapResult = BspLightmapAtlasBuilder.Build(data, options);
 
@@ -129,7 +133,8 @@ namespace HalfLifeTools.BspMapImporter.Unity
                     key.TexIndex,
                     key.AtlasIndex,
                     options,
-                    usedMaterialNames);
+                    usedMaterialNames,
+                    key.AlphaByte / 255f);
 
                 materialCache[key] = mat;
                 allMaterials.Add(mat);
@@ -150,6 +155,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
                     isTriggerEntity: false,
                     isSolidCollider: options.generateColliders,
                     isInvisibleBrush: false,
+                    entityAlphaByte: 255,
                     GetOrCreateMaterial,
                     allMeshes);
             }
@@ -221,6 +227,11 @@ namespace HalfLifeTools.BspMapImporter.Unity
                             bool isTrigger = className.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase);
                             bool isIllusionary = string.Equals(className, "func_illusionary", StringComparison.OrdinalIgnoreCase);
                             bool isLadder = string.Equals(className, "func_ladder", StringComparison.OrdinalIgnoreCase);
+                            int renderMode = ent.GetInt("rendermode", 0);
+                            int renderAmt = ent.GetInt("renderamt", 255);
+                            byte entityAlphaByte = (renderMode == 2 && renderAmt > 0 && renderAmt < 255)
+                                ? (byte)renderAmt
+                                : (byte)255;
 
                             BuildModelGeometry(
                                 entObj.transform,
@@ -233,6 +244,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
                                 isTriggerEntity: isTrigger || isLadder,
                                 isSolidCollider: options.generateColliders && !isIllusionary && !isTrigger && !isLadder,
                                 isInvisibleBrush: isTrigger || isLadder,
+                                entityAlphaByte: entityAlphaByte,
                                 GetOrCreateMaterial,
                                 allMeshes);
                         }
@@ -360,6 +372,46 @@ namespace HalfLifeTools.BspMapImporter.Unity
             };
         }
 
+        private static void MarkRenderModeAlphaTextures(BspData data)
+        {
+            if (data?.Entities == null || data.Models == null || data.Faces == null || data.TexInfos == null || data.Textures == null)
+                return;
+
+            for (int e = 0; e < data.Entities.Count; e++)
+            {
+                var ent = data.Entities[e];
+                if (ent.GetInt("rendermode", 0) != 4) // kRenderTransAlpha (Solid masked)
+                    continue;
+
+                string modelVal = ent.GetString("model");
+                if (string.IsNullOrEmpty(modelVal) || !modelVal.StartsWith("*"))
+                    continue;
+
+                if (!int.TryParse(modelVal.Substring(1), out int modelIdx) || modelIdx <= 0 || modelIdx >= data.Models.Length)
+                    continue;
+
+                var model = data.Models[modelIdx];
+                int endFace = Math.Min(data.Faces.Length, model.FirstFace + model.NumFaces);
+                for (int f = model.FirstFace; f < endFace; f++)
+                {
+                    var face = data.Faces[f];
+                    if (face.TexInfoIndex < 0 || face.TexInfoIndex >= data.TexInfos.Length)
+                        continue;
+
+                    int texIdx = data.TexInfos[face.TexInfoIndex].MipTexIndex;
+                    if (texIdx < 0 || texIdx >= data.Textures.Length)
+                        continue;
+
+                    var tex = data.Textures[texIdx];
+                    if (tex != null && !tex.IsMasked && !tex.IsWater && !tex.IsSky && !tex.IsToolTexture &&
+                        BspMaterialFactory.IsPalette255ChromaKeyBlue(tex.PaletteRgb))
+                    {
+                        tex.IsMasked = true;
+                    }
+                }
+            }
+        }
+
         private static void BuildModelGeometry(
             Transform parent,
             string childNameOverride,
@@ -371,6 +423,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
             bool isTriggerEntity,
             bool isSolidCollider,
             bool isInvisibleBrush,
+            byte entityAlphaByte,
             Func<MaterialBucketKey, Material> getMaterial,
             List<Mesh> builtMeshes)
         {
@@ -424,7 +477,8 @@ namespace HalfLifeTools.BspMapImporter.Unity
                 {
                     TexIndex = texIdx,
                     AtlasIndex = atlasIdx,
-                    Category = category
+                    Category = category,
+                    AlphaByte = entityAlphaByte
                 };
 
                 var targetDict = category == FaceCategory.Water ? waterBuckets : solidBuckets;
