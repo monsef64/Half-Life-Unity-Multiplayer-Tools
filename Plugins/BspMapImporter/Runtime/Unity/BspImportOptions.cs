@@ -9,6 +9,13 @@ namespace HalfLifeTools.BspMapImporter.Unity
         Point = 1
     }
 
+    public enum BspIllusionaryColliderMode
+    {
+        Solid = 0,
+        Trigger = 1,
+        None = 2
+    }
+
     [Serializable]
     public sealed class BspImportOptions
     {
@@ -24,6 +31,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
 
         [Tooltip("Generates invisible MeshColliders for player 'clip' brushes.")]
         public bool generateClipColliders = true;
+
+        [Tooltip("Collider behavior for func_illusionary brush entities (Solid adds a MeshCollider, Trigger allows pass-through with hit/trigger detection, None adds no collider).")]
+        public BspIllusionaryColliderMode illusionaryColliderMode = BspIllusionaryColliderMode.Solid;
 
         [Header("Exact Baked Lightmaps")]
         [Tooltip("Imports baked BSP LUMP_LIGHTING RGB lightmaps into packed atlases with exact UV2 coordinates.")]
@@ -56,8 +66,18 @@ namespace HalfLifeTools.BspMapImporter.Unity
         [Tooltip("Also creates Unity Light components for light / light_spot / light_environment entities (off by default because BSP lightmaps are already baked).")]
         public bool createUnityLightsForLightEntities = false;
 
+        [Tooltip("Detects GoldSrc light-emitting brush textures (~, +0~, lights.rad, info_texlights) and creates colored Unity Lights at those light brushes.")]
+        public bool createLightsForLightBrushes = true;
+
+        [Tooltip("Intensity multiplier for Unity Lights created from BSP light brushes.")]
+        [Range(0.1f, 4.0f)]
+        public float lightBrushIntensity = 1.0f;
+
         [Tooltip("Attempts to load .mdl models referenced by entities from the configured Half-Life folder (requires MdlPlayerImporter plugin).")]
         public bool importEntityModels = true;
+
+        [Tooltip("Imports skeletal animations for entity .mdl models integrated on the map (off by default to keep map imports fast and static).")]
+        public bool importEntityModelAnimations = false;
 
         public BspImportOptions Clone()
         {

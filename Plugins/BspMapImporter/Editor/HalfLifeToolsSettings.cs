@@ -160,6 +160,39 @@ namespace HalfLifeTools.BspMapImporter.Editor
             return null;
         }
 
+        public static string[] ResolveRadFiles(string bspFilePath = null)
+        {
+            var results = new List<string>();
+            var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void TryAdd(string path)
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                {
+                    string full = Path.GetFullPath(path);
+                    if (added.Add(full))
+                        results.Add(full);
+                }
+            }
+
+            List<string> searchRoots = GetSearchFoldersForCurrentConfig(bspFilePath);
+            // Reverse order so map-specific / active-mod .rad files override base valve/lights.rad when parsed sequentially
+            for (int i = searchRoots.Count - 1; i >= 0; i--)
+            {
+                TryAdd(FindFileCaseInsensitive(searchRoots[i], "lights.rad"));
+            }
+
+            if (!string.IsNullOrEmpty(bspFilePath))
+            {
+                string bspDir = Path.GetDirectoryName(bspFilePath);
+                string mapRadName = Path.GetFileNameWithoutExtension(bspFilePath) + ".rad";
+                if (!string.IsNullOrEmpty(bspDir))
+                    TryAdd(FindFileCaseInsensitive(bspDir, mapRadName));
+            }
+
+            return results.ToArray();
+        }
+
         public static string ResolveRelativeAssetFile(string relativePath, string bspFilePath = null)
         {
             if (string.IsNullOrWhiteSpace(relativePath))

@@ -47,7 +47,8 @@ namespace HalfLifeTools.BspMapImporter.Editor
             var resolver = new BspResourceResolver
             {
                 ResolveSkyFaceFile = faceBaseName => HalfLifeToolsSettings.ResolveSkyFacePath(faceBaseName, fullPath),
-                ResolveModelFile = relPath => HalfLifeToolsSettings.ResolveRelativeAssetFile(relPath, fullPath)
+                ResolveModelFile = relPath => HalfLifeToolsSettings.ResolveRelativeAssetFile(relPath, fullPath),
+                ResolveRadFiles = () => HalfLifeToolsSettings.ResolveRadFiles(fullPath)
             };
 
             BspBuildResult result = BspMapBuilder.Build(
