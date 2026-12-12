@@ -68,12 +68,15 @@ namespace HalfLifeTools.BspMapImporter.Editor
             if (result.SkyboxMaterial != null)
                 ctx.AddObjectToAsset("skybox_mat", result.SkyboxMaterial);
 
-            if (bspData.MissingWads != null && bspData.MissingWads.Count > 0)
+            if (bspData.MissingTextures != null && bspData.MissingTextures.Count > 0)
             {
+                string reqWads = (bspData.RequiredWads != null && bspData.RequiredWads.Count > 0)
+                    ? $" (referenced WADs: {string.Join(", ", bspData.RequiredWads)})"
+                    : string.Empty;
                 ctx.LogImportWarning(
-                    $"Map '{bspData.MapName}' references WAD file(s) not found in Half-Life Settings or map folder: " +
-                    string.Join(", ", bspData.MissingWads) +
-                    ". Configure Half-Life Tools > Settings to resolve external WAD textures.");
+                    $"Map '{bspData.MapName}' has {bspData.MissingTextures.Count} missing WAD texture(s): " +
+                    string.Join(", ", bspData.MissingTextures) +
+                    $"{reqWads}. Configure Half-Life Tools > Settings to resolve external WAD textures.");
             }
         }
 
