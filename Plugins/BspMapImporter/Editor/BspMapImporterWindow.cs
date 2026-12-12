@@ -121,6 +121,9 @@ namespace HalfLifeTools.BspMapImporter.Editor
             _options.hideSkyBrushes = EditorGUILayout.Toggle("Hide Sky Brushes", _options.hideSkyBrushes);
             _options.generateColliders = EditorGUILayout.Toggle("Generate World Colliders", _options.generateColliders);
             _options.generateClipColliders = EditorGUILayout.Toggle("Generate Player Clip Colliders", _options.generateClipColliders);
+            _options.illusionaryColliderMode = (BspIllusionaryColliderMode)EditorGUILayout.EnumPopup(
+                "func_illusionary Colliders",
+                _options.illusionaryColliderMode);
 
             EditorGUILayout.Space(4f);
             EditorGUILayout.LabelField("Exact Baked Lightmaps", EditorStyles.boldLabel);

@@ -9,6 +9,13 @@ namespace HalfLifeTools.BspMapImporter.Unity
         Point = 1
     }
 
+    public enum BspIllusionaryColliderMode
+    {
+        Solid = 0,
+        Trigger = 1,
+        None = 2
+    }
+
     [Serializable]
     public sealed class BspImportOptions
     {
@@ -24,6 +31,9 @@ namespace HalfLifeTools.BspMapImporter.Unity
 
         [Tooltip("Generates invisible MeshColliders for player 'clip' brushes.")]
         public bool generateClipColliders = true;
+
+        [Tooltip("Collider behavior for func_illusionary brush entities (Solid adds a MeshCollider, Trigger allows pass-through with hit/trigger detection, None adds no collider).")]
+        public BspIllusionaryColliderMode illusionaryColliderMode = BspIllusionaryColliderMode.Solid;
 
         [Header("Exact Baked Lightmaps")]
         [Tooltip("Imports baked BSP LUMP_LIGHTING RGB lightmaps into packed atlases with exact UV2 coordinates.")]

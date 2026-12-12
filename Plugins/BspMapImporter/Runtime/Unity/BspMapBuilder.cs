@@ -227,6 +227,8 @@ namespace HalfLifeTools.BspMapImporter.Unity
                             bool isTrigger = className.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase);
                             bool isIllusionary = string.Equals(className, "func_illusionary", StringComparison.OrdinalIgnoreCase);
                             bool isLadder = string.Equals(className, "func_ladder", StringComparison.OrdinalIgnoreCase);
+                            bool illusionarySolid = isIllusionary && options.illusionaryColliderMode == BspIllusionaryColliderMode.Solid;
+                            bool illusionaryTrigger = isIllusionary && options.illusionaryColliderMode == BspIllusionaryColliderMode.Trigger;
                             int renderMode = ent.GetInt("rendermode", 0);
                             int renderAmt = ent.GetInt("renderamt", 255);
                             byte entityAlphaByte = (renderMode == 2 && renderAmt > 0 && renderAmt < 255)
@@ -241,8 +243,8 @@ namespace HalfLifeTools.BspMapImporter.Unity
                                 lightmapResult.FaceEntries,
                                 options,
                                 scale,
-                                isTriggerEntity: isTrigger || isLadder,
-                                isSolidCollider: options.generateColliders && !isIllusionary && !isTrigger && !isLadder,
+                                isTriggerEntity: isTrigger || isLadder || illusionaryTrigger,
+                                isSolidCollider: options.generateColliders && !isTrigger && !isLadder && (!isIllusionary || illusionarySolid),
                                 isInvisibleBrush: isTrigger || isLadder,
                                 entityAlphaByte: entityAlphaByte,
                                 GetOrCreateMaterial,
