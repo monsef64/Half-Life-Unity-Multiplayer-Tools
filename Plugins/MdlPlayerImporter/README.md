@@ -33,13 +33,24 @@ Copy the `Plugins/MdlPlayerImporter` folder into your Unity project's `Assets/Pl
 
 ## Usage
 
+### Option A: Menu Bar Window (**Half-Life Tools > Model Importer**)
+1. Open **Half-Life Tools → Model Importer** from the Unity top menu bar.
+2. Click **Browse...** (or drag and drop a `.mdl` file into the window) to pick any GoldSrc `.mdl` file from disk or your project.
+3. Configure the options:
+   - **Include Animations** *(on by default)*: Imports all skeletal animation sequences (and `*01.mdl` sequence groups).
+   - **Generate Hitboxes** *(off by default)*: Imports MDL hitboxes as bone-attached `BoxCollider`s.
+   - **Generate Ragdoll** *(off by default)*: Builds a physics ragdoll (`Rigidbody`, `Collider`, `CharacterJoint`, and `MdlRagdollController`) on Half-Life `Bip01` player bones.
+4. Click **Import Model** to generate editable Textures, Legacy Diffuse Materials, Meshes, Animations, and a `.prefab` inside your chosen `Assets/` output folder.
+
+### Option B: Direct `.mdl` Asset Import
 1. Place your player `.mdl` file (along with any companion `*T.mdl` or `*01.mdl` files) inside your Unity project's `Assets/` folder.
 2. Select the imported `.mdl` asset in the **Project** window to configure import options in the **Inspector**:
    - **Scale**: Defaults to `0.0254` (GoldSrc inches to Unity meters).
    - **Skin Family**: Selects which MDL skin family to apply.
-   - **Animation Mode**: `Legacy` (uses `Animation` component) or `Generic` (uses `Animator` + Generic `Avatar`).
+   - **Include Animations / Animation Mode**: Toggle animations or switch between `Legacy` (`Animation`) and `Generic` (`Animator` + Generic `Avatar`).
    - **Zero Motion Bone Movement**: Keeps walk/run cycles centered in place for multiplayer movement controllers.
    - **Cutout Diffuse For Masked Textures**: Uses `Legacy Shaders/Transparent/Cutout/Diffuse` for masked/alpha textures; uncheck to use `Legacy Shaders/Diffuse` for every material.
+   - **Generate Hitboxes / Generate Ragdoll**: Optional hitbox `BoxCollider`s and `Bip01` physics ragdoll generation.
 3. Drag the imported prefab into your scene.
 
 ### Runtime Loading (Optional)
