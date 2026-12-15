@@ -306,8 +306,9 @@ static func _build_single_model_mesh(
 			var v0: Dictionary = tri["v0"]
 			var v1: Dictionary = tri["v1"]
 			var v2: Dictionary = tri["v2"]
-			# GoldSrc triangle commands emit CCW in RH space; Godot 4 ArrayMesh uses CW front-faces -> (v0, v2, v1)
-			var ordered := [v0, v2, v1]
+			# GoldSrc triangle commands emit CW in RH space and pos_to_godot preserves handedness (det = +1);
+			# Godot 4 ArrayMesh uses CW front-faces -> keep (v0, v1, v2)
+			var ordered := [v0, v1, v2]
 			var base_v := t * 3
 
 			var flat_norm := Vector3.UP
@@ -315,7 +316,7 @@ static func _build_single_model_mesh(
 				var p0 := bind_verts[clampi(int(v0["v"]), 0, bind_verts.size() - 1)]
 				var p1 := bind_verts[clampi(int(v1["v"]), 0, bind_verts.size() - 1)]
 				var p2 := bind_verts[clampi(int(v2["v"]), 0, bind_verts.size() - 1)]
-				var n_cand := (p1 - p0).cross(p2 - p0)
+				var n_cand := (p2 - p0).cross(p1 - p0)
 				if n_cand.length_squared() > 0.000001:
 					flat_norm = n_cand.normalized()
 

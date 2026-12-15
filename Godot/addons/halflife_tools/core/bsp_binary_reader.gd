@@ -120,4 +120,4 @@ func read_fixed_string(byte_len: int) -> String:
 	var nul := raw.find(0)
 	if nul >= 0:
 		raw = raw.slice(0, nul)
-	return raw.get_string_from_utf8()
+	return raw.get_string_from_ascii()

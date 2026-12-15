@@ -12,5 +12,4 @@ void fragment() {
 	vec3 lm = texture(lightmap_tex, UV2).rgb * lightmap_scale;
 	ALBEDO = tex.rgb * dynamic_light_weight;
 	EMISSION = tex.rgb * lm;
-	ALPHA = tex.a;
 }

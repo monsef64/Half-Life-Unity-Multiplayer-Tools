@@ -50,7 +50,7 @@ func _get_import_options(_path: String, _preset_index: int) -> Array[Dictionary]
 		{"name": "illusionary_collider_mode", "default_value": 0, "property_hint": PROPERTY_HINT_ENUM, "hint_string": "Solid,Trigger,None"},
 		{"name": "split_world_for_occlusion_culling", "default_value": true},
 		{"name": "world_chunk_size", "default_value": 16.0, "property_hint": PROPERTY_HINT_RANGE, "hint_string": "4.0,64.0,1.0"},
-		{"name": "generate_occluders_for_occlusion_culling", "default_value": true},
+		{"name": "generate_occluders_for_occlusion_culling", "default_value": false},
 		{"name": "import_lightmaps", "default_value": true},
 		{"name": "lightmap_atlas_size", "default_value": 2048, "property_hint": PROPERTY_HINT_ENUM, "hint_string": "512:512,1024:1024,2048:2048,4096:4096"},
 		{"name": "lightmap_overbright", "default_value": 2.0, "property_hint": PROPERTY_HINT_RANGE, "hint_string": "0.5,4.0,0.1"},
@@ -77,6 +77,10 @@ func _import(source_file: String, save_path: String, options: Dictionary, _platf
 	var bsp_data := BspV30Parser.parse_file(abs_path, search_folders)
 	if bsp_data.is_empty():
 		return ERR_PARSE_ERROR
+
+	var missing_tex: Array = bsp_data.get("missing_textures", [])
+	if not missing_tex.is_empty():
+		push_warning("[Half-Life Tools] '%s' has %d missing external WAD texture(s). Configure your Half-Life folder under Project > Tools > Half-Life Tools > Settings... or place the required .wad files next to the .bsp." % [source_file, missing_tex.size()])
 
 	var resolver := HalfLifeToolsSettings.make_bsp_resolver(abs_path)
 	var build_res := BspMapBuilder.build(bsp_data, options, resolver)

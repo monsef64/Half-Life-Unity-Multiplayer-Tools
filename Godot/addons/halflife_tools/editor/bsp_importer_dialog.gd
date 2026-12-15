@@ -166,8 +166,8 @@ func _build_ui() -> void:
 	chunk_row.add_child(_chunk_size_spin)
 
 	_gen_occluders_cb = CheckBox.new()
-	_gen_occluders_cb.text = "Generate OccluderInstance3D (ArrayOccluder3D)"
-	_gen_occluders_cb.button_pressed = true
+	_gen_occluders_cb.text = "Generate OccluderInstance3D (Experimental)"
+	_gen_occluders_cb.button_pressed = false
 	vb.add_child(_gen_occluders_cb)
 
 	vb.add_child(HSeparator.new())

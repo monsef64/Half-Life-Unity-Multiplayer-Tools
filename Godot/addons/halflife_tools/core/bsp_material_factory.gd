@@ -100,8 +100,7 @@ static func create_surface_material(
 	var mat_name := _make_unique_name(_sanitize_tex_name(base_name, "mat_%d" % tex_idx), used_names)
 
 	if has_lightmap:
-		var shader_path := SHADER_LIGHTMAPPED_CUTOUT_PATH if is_masked else SHADER_LIGHTMAPPED_PATH
-		var shader: Shader = load(shader_path)
+		var shader := _load_addon_shader("goldsrc_lightmapped_cutout.gdshader" if is_masked else "goldsrc_lightmapped.gdshader")
 		if shader != null:
 			var smat := ShaderMaterial.new()
 			smat.shader = shader
@@ -146,7 +145,7 @@ static func create_skybox_material(
 	if sky_name.strip_edges().is_empty() or not resolve_sky_face.is_valid():
 		return null
 
-	var sky_shader: Shader = load(SHADER_SKYBOX_PATH)
+	var sky_shader := _load_addon_shader("goldsrc_skybox.gdshader")
 	if sky_shader == null:
 		return null
 
@@ -175,6 +174,21 @@ static func create_skybox_material(
 		if loaded[i] != null:
 			mat.set_shader_parameter(params[i], loaded[i])
 	return mat
+
+
+static func _load_addon_shader(shader_file_name: String) -> Shader:
+	var script_res: Script = BspMaterialFactory
+	if script_res != null and not script_res.resource_path.is_empty():
+		var addon_root := script_res.resource_path.get_base_dir().get_base_dir()
+		var candidate := addon_root.path_join("shaders").path_join(shader_file_name)
+		if ResourceLoader.exists(candidate):
+			var s := load(candidate) as Shader
+			if s != null:
+				return s
+	var fallback := "res://addons/halflife_tools/shaders".path_join(shader_file_name)
+	if ResourceLoader.exists(fallback):
+		return load(fallback) as Shader
+	return null
 
 
 static func is_palette_255_chroma_key_blue(palette_rgb: PackedByteArray) -> bool:
