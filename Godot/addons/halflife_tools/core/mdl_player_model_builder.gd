@@ -190,12 +190,12 @@ static func _build_bodypart_meshes(
 			if model_meshes.is_empty():
 				continue
 
-			var child_name := _make_unique_name(_clean_node_name(model.get("name", ""), "model_%d" % m_idx), used_child_names)
+			var child_name: String = _make_unique_name(_clean_node_name(String(model.get("name", "")), "model_%d" % m_idx), used_child_names)
 			var mesh := _build_single_model_mesh(model, data, skeleton, skin_family, scale, materials)
 			if mesh == null:
 				continue
 
-			mesh.resource_name = _make_unique_name(_clean_node_name(model.get("name", ""), "mesh_%d" % built_meshes.size()), used_mesh_names)
+			mesh.resource_name = _make_unique_name(_clean_node_name(String(model.get("name", "")), "mesh_%d" % built_meshes.size()), used_mesh_names)
 
 			var mesh_inst := MeshInstance3D.new()
 			mesh_inst.name = child_name

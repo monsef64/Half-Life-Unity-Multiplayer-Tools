@@ -21,7 +21,7 @@ static func build_textures(parsed_textures: Array, options: Dictionary) -> Array
 		var rgb: PackedByteArray = src.get("rgb_pixels", PackedByteArray())
 		var pal_indices: PackedByteArray = src.get("palette_indices", PackedByteArray())
 		var flags: int = src.get("flags", 0)
-		var tex_name := _make_unique_name(_clean_tex_name(src.get("name", ""), i), used_names)
+		var tex_name: String = _make_unique_name(_clean_tex_name(String(src.get("name", "")), i), used_names)
 
 		if w <= 0 or h <= 0 or rgb.is_empty():
 			var fallback_img := Image.create(2, 2, false, Image.FORMAT_RGB8)
@@ -88,7 +88,7 @@ static func build_materials(textures: Array[ImageTexture], parsed_textures: Arra
 		var generate_mips := (flags & MdlV10Parser.TEX_NOMIPS) == 0
 
 		var mat := StandardMaterial3D.new()
-		var base_name := textures[i].resource_name if i < textures.size() and textures[i] != null else _clean_tex_name(ptex.get("name", ""), i)
+		var base_name: String = textures[i].resource_name if i < textures.size() and textures[i] != null else _clean_tex_name(String(ptex.get("name", "")), i)
 		mat.resource_name = _make_unique_name(base_name, used_names)
 		if i < textures.size() and textures[i] != null:
 			mat.albedo_texture = textures[i]

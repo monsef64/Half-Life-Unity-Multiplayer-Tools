@@ -87,10 +87,10 @@ static func create_surface_material(
 		options: Dictionary,
 		used_names: Dictionary,
 		entity_alpha: float = 1.0) -> Material:
-	var is_masked := not bsp_tex.is_empty() and bsp_tex.get("is_masked", false)
-	var is_water := not bsp_tex.is_empty() and bsp_tex.get("is_water", false)
-	var is_translucent := (not is_water) and (entity_alpha < 0.995)
-	var has_lightmap := (lightmap_atlas != null) and (not is_water) and (not is_translucent)
+	var is_masked: bool = (not bsp_tex.is_empty()) and bool(bsp_tex.get("is_masked", false))
+	var is_water: bool = (not bsp_tex.is_empty()) and bool(bsp_tex.get("is_water", false))
+	var is_translucent: bool = (not is_water) and (entity_alpha < 0.995)
+	var has_lightmap: bool = (lightmap_atlas != null) and (not is_water) and (not is_translucent)
 
 	var base_name := String(bsp_tex.get("name", "")) if not bsp_tex.is_empty() else ("mat_%d" % tex_idx)
 	if base_name.is_empty():
