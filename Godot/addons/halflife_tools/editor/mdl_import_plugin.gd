@@ -1,0 +1,91 @@
+@tool
+class_name MdlImportPlugin
+extends EditorImportPlugin
+
+## Native Godot 4 EditorImportPlugin for GoldSrc (.mdl) files placed inside res://.
+
+
+func _get_importer_name() -> String:
+	return "halflife_tools.mdl"
+
+
+func _get_visible_name() -> String:
+	return "GoldSrc MDL Model"
+
+
+func _get_recognized_extensions() -> PackedStringArray:
+	return PackedStringArray(["mdl"])
+
+
+func _get_save_extension() -> String:
+	return "scn"
+
+
+func _get_resource_type() -> String:
+	return "PackedScene"
+
+
+func _get_preset_count() -> int:
+	return 1
+
+
+func _get_preset_name(preset_index: int) -> String:
+	return "Default"
+
+
+func _get_priority() -> float:
+	return 1.0
+
+
+func _get_import_order() -> int:
+	return 0
+
+
+func _get_import_options(_path: String, _preset_index: int) -> Array[Dictionary]:
+	return [
+		{"name": "scale", "default_value": GoldSrcCoordinates.DEFAULT_SCALE, "property_hint": PROPERTY_HINT_RANGE, "hint_string": "0.001,10.0,0.0001"},
+		{"name": "skin_family", "default_value": 0},
+		{"name": "only_default_bodypart_models", "default_value": false},
+		{"name": "import_animations", "default_value": true},
+		{"name": "zero_motion_bone_movement", "default_value": true},
+		{"name": "import_animation_events", "default_value": true},
+		{"name": "use_cutout_for_masked_textures", "default_value": true},
+		{"name": "texture_filter_mode", "default_value": 0, "property_hint": PROPERTY_HINT_ENUM, "hint_string": "Auto,Point,Bilinear"},
+		{"name": "import_hitboxes", "default_value": true},
+		{"name": "hitbox_colliders_as_triggers", "default_value": true},
+		{"name": "import_attachments", "default_value": true},
+	]
+
+
+func _get_option_visibility(_path: String, _option_name: StringName, _options: Dictionary) -> bool:
+	return true
+
+
+func _import(source_file: String, save_path: String, options: Dictionary, _platform_variants: Array[String], _gen_files: Array[String]) -> Error:
+	var abs_path := ProjectSettings.globalize_path(source_file)
+	var data := MdlV10Parser.parse_file(abs_path)
+	if data.is_empty():
+		return ERR_PARSE_ERROR
+
+	if data.get("is_sequence_group_file", false):
+		# Companion sequence-group *01.mdl file: emit empty placeholder scene cleanly
+		var placeholder := Node3D.new()
+		placeholder.name = source_file.get_file().get_basename()
+		var p_scene := PackedScene.new()
+		p_scene.pack(placeholder)
+		placeholder.free()
+		return ResourceSaver.save(p_scene, "%s.%s" % [save_path, _get_save_extension()])
+
+	var build_res := MdlPlayerModelBuilder.build(data, options)
+	var root: Node3D = build_res.get("root", null)
+	if root == null:
+		return ERR_CANT_CREATE
+
+	HalfLifeToolsSettings.set_owner_recursive(root, root)
+	var packed := PackedScene.new()
+	var err := packed.pack(root)
+	root.free()
+	if err != OK:
+		return err
+
+	return ResourceSaver.save(packed, "%s.%s" % [save_path, _get_save_extension()])
