@@ -38,7 +38,7 @@ static func build_animations(
 		if bone_frames.is_empty() or num_frames <= 0:
 			continue
 
-		var clip_name := _make_unique_name(seq.get("name", "sequence_%d" % seq_idx), seq_idx, used_names)
+		var clip_name: String = _make_unique_name(String(seq.get("name", "sequence_%d" % seq_idx)), seq_idx, used_names)
 		var anim := Animation.new()
 		anim.resource_name = clip_name
 
@@ -51,10 +51,11 @@ static func build_animations(
 		anim.loop_mode = Animation.LOOP_LINEAR if is_looping else Animation.LOOP_NONE
 
 		var desc: Dictionary = seq.get("descriptor", {})
-		var num_bones := mini(skeleton.get_bone_count(), bone_frames[0].size())
-		var strip_motion := zero_motion and desc.get("motion_bone", -1) >= 0 and desc.get("motion_bone", -1) < num_bones
-		var motion_bone: int = desc.get("motion_bone", -1) if strip_motion else -1
-		var motion_type: int = desc.get("motion_type", 0) if strip_motion else 0
+		var num_bones: int = mini(skeleton.get_bone_count(), bone_frames[0].size())
+		var motion_bone_idx: int = int(desc.get("motion_bone", -1))
+		var strip_motion: bool = zero_motion and motion_bone_idx >= 0 and motion_bone_idx < num_bones
+		var motion_bone: int = motion_bone_idx if strip_motion else -1
+		var motion_type: int = int(desc.get("motion_type", 0)) if strip_motion else 0
 
 		for b_idx in range(num_bones):
 			var bone: Dictionary = bones_data[b_idx]

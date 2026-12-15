@@ -854,7 +854,7 @@ static func _build_mesh_from_buckets(
 		var cat: int = bucket["category"]
 
 		var bsp_tex: Dictionary = textures[tex_idx] if tex_idx >= 0 and tex_idx < textures.size() else {}
-		var is_opaque_occluder := (alpha_byte == 255) and (cat == FaceCategory.SOLID) and (bsp_tex.is_empty() or not bsp_tex["is_masked"])
+		var is_opaque_occluder: bool = (alpha_byte == 255) and (cat == FaceCategory.SOLID) and (bsp_tex.is_empty() or not bool(bsp_tex.get("is_masked", false)))
 
 		var verts := PackedVector3Array()
 		var norms := PackedVector3Array()
