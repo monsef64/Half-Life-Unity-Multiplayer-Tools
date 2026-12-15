@@ -7,6 +7,7 @@ extends RefCounted
 const TYPE_MIPTEX := 0x43 # 67
 
 var file_path: String = ""
+var _reader: GoldSrcBinaryReader = null
 var _entries: Dictionary = {} # lowercase name -> Dictionary
 
 
@@ -24,6 +25,7 @@ static func open(path: String) -> Wad3Archive:
 
 	var archive := Wad3Archive.new()
 	archive.file_path = path
+	archive._reader = reader
 
 	if num_lumps <= 0 or info_table_ofs < 12 or info_table_ofs >= reader.length:
 		return archive
@@ -69,9 +71,10 @@ func read_mip_texture(tex_name: String) -> Dictionary:
 	if entry["compression"] != 0 or entry["type"] != TYPE_MIPTEX:
 		return {}
 
-	var reader := GoldSrcBinaryReader.from_file(file_path)
+	var reader := _reader if _reader != null else GoldSrcBinaryReader.from_file(file_path)
 	if reader == null:
 		return {}
+	_reader = reader
 
 	var file_pos: int = entry["file_pos"]
 	if file_pos < 0 or file_pos + 40 > reader.length:

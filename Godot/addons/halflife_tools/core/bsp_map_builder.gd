@@ -156,7 +156,7 @@ static func default_options() -> Dictionary:
 		"illusionary_collider_mode": ILLUSIONARY_SOLID,
 		"split_world_for_occlusion_culling": true,
 		"world_chunk_size": 16.0,
-		"generate_occluders_for_occlusion_culling": true,
+		"generate_occluders_for_occlusion_culling": false,
 		"import_lightmaps": true,
 		"lightmap_atlas_size": 2048,
 		"lightmap_overbright": 2.0,
@@ -551,7 +551,7 @@ static func _build_model_geometry(
 		target_dict[key]["faces"].append(f)
 
 	var built_chunk_count := 0
-	var make_occluders: bool = options.get("generate_occluders_for_occlusion_culling", true)
+	var make_occluders: bool = options.get("generate_occluders_for_occlusion_culling", false)
 
 	if not solid_buckets.is_empty():
 		if split_for_occlusion:

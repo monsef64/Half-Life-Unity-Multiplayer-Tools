@@ -137,9 +137,22 @@ static func get_search_folders_for_current_config(bsp_file_path: String = "") ->
 		var bsp_dir := bsp_file_path.get_base_dir()
 		add_if_exists.call(bsp_dir)
 		if not bsp_dir.is_empty():
-			add_if_exists.call(bsp_dir.get_base_dir())
+			var mod_dir := bsp_dir.get_base_dir()
+			add_if_exists.call(mod_dir)
+			add_if_exists.call(mod_dir.path_join("wads"))
+			var parent_root := mod_dir.get_base_dir()
+			if not parent_root.is_empty() and DirAccess.dir_exists_absolute(parent_root.path_join("valve")):
+				add_if_exists.call(parent_root.path_join("valve"))
+				add_if_exists.call(parent_root.path_join("valve_hd"))
+				add_if_exists.call(parent_root)
 
 	var hl_root := get_half_life_folder()
+	if hl_root.is_empty() or not DirAccess.dir_exists_absolute(hl_root):
+		for candidate_hl in _get_common_half_life_paths():
+			if is_valid_half_life_folder(candidate_hl):
+				hl_root = candidate_hl
+				break
+
 	if not hl_root.is_empty() and DirAccess.dir_exists_absolute(hl_root):
 		var mod := get_mod_folder()
 		add_if_exists.call(hl_root.path_join(mod))
@@ -148,12 +161,34 @@ static func get_search_folders_for_current_config(bsp_file_path: String = "") ->
 		add_if_exists.call(hl_root.path_join("valve_hd"))
 		add_if_exists.call(hl_root)
 
+	var res_root := ProjectSettings.globalize_path("res://")
+	if not res_root.is_empty():
+		add_if_exists.call(res_root)
+		add_if_exists.call(res_root.path_join("wads"))
+
 	var extra := get_extra_wad_folders()
 	if not extra.is_empty():
 		for part in extra.split(";", false):
 			add_if_exists.call(part.strip_edges())
 
 	return folders
+
+
+static func _get_common_half_life_paths() -> Array[String]:
+	var home := OS.get_environment("HOME")
+	if home.is_empty():
+		home = OS.get_environment("USERPROFILE")
+	var list: Array[String] = [
+		"C:/Program Files (x86)/Steam/steamapps/common/Half-Life",
+		"C:/Program Files/Steam/steamapps/common/Half-Life",
+		"D:/SteamLibrary/steamapps/common/Half-Life",
+		"E:/SteamLibrary/steamapps/common/Half-Life",
+	]
+	if not home.is_empty():
+		list.append(home.path_join(".local/share/Steam/steamapps/common/Half-Life"))
+		list.append(home.path_join(".steam/steam/steamapps/common/Half-Life"))
+		list.append(home.path_join("Library/Application Support/Steam/steamapps/common/Half-Life"))
+	return list
 
 
 static func resolve_sky_face_path(sky_face_base: String, bsp_file_path: String = "") -> String:
@@ -258,9 +293,12 @@ static func save_scene_and_resources(root: Node3D, build_result: Dictionary, bas
 	var mesh_dir := asset_dir.path_join("Meshes")
 	var anim_dir := asset_dir.path_join("Animations")
 
-	_save_resource_list(build_result.get("textures", []), tex_dir, ".res")
-	_save_resource_list(build_result.get("lightmap_atlases", []), tex_dir, ".res")
-	_save_resource_list(build_result.get("materials", []), mat_dir, ".tres")
+	var tex_used_paths: Dictionary = {}
+	_save_resource_list(build_result.get("textures", []), tex_dir, ".res", tex_used_paths)
+	_save_resource_list(build_result.get("lightmap_atlases", []), tex_dir, ".res", tex_used_paths)
+
+	var mat_used_paths: Dictionary = {}
+	_save_resource_list(build_result.get("materials", []), mat_dir, ".tres", mat_used_paths)
 	var sky_mat = build_result.get("skybox_material", null)
 	if sky_mat is Resource:
 		ensure_res_dir(mat_dir)
@@ -289,12 +327,11 @@ static func save_scene_and_resources(root: Node3D, build_result: Dictionary, bas
 	return tscn_path
 
 
-static func _save_resource_list(list: Array, folder: String, ext: String) -> void:
+static func _save_resource_list(list: Array, folder: String, ext: String, used_paths: Dictionary = {}) -> void:
 	if list.is_empty():
 		return
 	var saved_any := false
 	var seen: Dictionary = {}
-	var used_paths: Dictionary = {}
 
 	for i in range(list.size()):
 		var res = list[i]
