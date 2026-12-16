@@ -8,11 +8,29 @@ extends RefCounted
 const PREF_HL_FOLDER := "halflife_tools/half_life_folder"
 const PREF_MOD_FOLDER := "halflife_tools/mod_folder"
 const PREF_EXTRA_WADS := "halflife_tools/extra_wad_folders"
+const PREF_MODEL_OUTPUT := "halflife_tools/default_model_output_folder"
 const PREF_MAP_OUTPUT := "halflife_tools/default_map_output_folder"
+
+const PREF_MDL_PREFIX := "halflife_tools/mdl/"
+const PREF_BSP_PREFIX := "halflife_tools/bsp/"
 
 
 static func _es() -> EditorSettings:
 	return EditorInterface.get_editor_settings() if Engine.is_editor_hint() else null
+
+
+static func default_mdl_settings() -> Dictionary:
+	var d := MdlPlayerModelBuilder.default_options()
+	d["spawn_in_active_scene"] = true
+	d["save_scene_and_resources"] = true
+	return d
+
+
+static func default_bsp_settings() -> Dictionary:
+	var d := BspMapBuilder.default_options()
+	d["spawn_in_active_scene"] = true
+	d["save_scene_and_resources"] = true
+	return d
 
 
 static func ensure_defaults() -> void:
@@ -25,8 +43,22 @@ static func ensure_defaults() -> void:
 		es.set_setting(PREF_MOD_FOLDER, "valve")
 	if not es.has_setting(PREF_EXTRA_WADS):
 		es.set_setting(PREF_EXTRA_WADS, "")
+	if not es.has_setting(PREF_MODEL_OUTPUT):
+		es.set_setting(PREF_MODEL_OUTPUT, "res://half_life_models")
 	if not es.has_setting(PREF_MAP_OUTPUT):
 		es.set_setting(PREF_MAP_OUTPUT, "res://half_life_maps")
+
+	var mdl_defs := default_mdl_settings()
+	for k in mdl_defs.keys():
+		var full_key := PREF_MDL_PREFIX + String(k)
+		if not es.has_setting(full_key):
+			es.set_setting(full_key, mdl_defs[k])
+
+	var bsp_defs := default_bsp_settings()
+	for k in bsp_defs.keys():
+		var full_key := PREF_BSP_PREFIX + String(k)
+		if not es.has_setting(full_key):
+			es.set_setting(full_key, bsp_defs[k])
 
 
 static func get_half_life_folder() -> String:
@@ -70,6 +102,21 @@ static func set_extra_wad_folders(val: String) -> void:
 		es.set_setting(PREF_EXTRA_WADS, val.strip_edges())
 
 
+static func get_default_model_output_folder() -> String:
+	var es := _es()
+	if es != null and es.has_setting(PREF_MODEL_OUTPUT):
+		var f := String(es.get_setting(PREF_MODEL_OUTPUT)).strip_edges()
+		return f if not f.is_empty() else "res://half_life_models"
+	return "res://half_life_models"
+
+
+static func set_default_model_output_folder(val: String) -> void:
+	var es := _es()
+	if es != null:
+		var f := val.strip_edges()
+		es.set_setting(PREF_MODEL_OUTPUT, f if not f.is_empty() else "res://half_life_models")
+
+
 static func get_default_map_output_folder() -> String:
 	var es := _es()
 	if es != null and es.has_setting(PREF_MAP_OUTPUT):
@@ -83,6 +130,72 @@ static func set_default_map_output_folder(val: String) -> void:
 	if es != null:
 		var f := val.strip_edges()
 		es.set_setting(PREF_MAP_OUTPUT, f if not f.is_empty() else "res://half_life_maps")
+
+
+static func get_mdl_import_settings() -> Dictionary:
+	var result := default_mdl_settings()
+	var es := _es()
+	if es == null:
+		return result
+	for k in result.keys():
+		var full_key := PREF_MDL_PREFIX + String(k)
+		if es.has_setting(full_key):
+			result[k] = _coerce_like(es.get_setting(full_key), result[k])
+	return result
+
+
+static func set_mdl_import_settings(opts: Dictionary) -> void:
+	var es := _es()
+	if es == null:
+		return
+	var defs := default_mdl_settings()
+	for k in defs.keys():
+		if opts.has(k):
+			es.set_setting(PREF_MDL_PREFIX + String(k), _coerce_like(opts[k], defs[k]))
+
+
+static func reset_mdl_import_settings() -> void:
+	set_mdl_import_settings(default_mdl_settings())
+
+
+static func get_bsp_import_settings() -> Dictionary:
+	var result := default_bsp_settings()
+	var es := _es()
+	if es == null:
+		return result
+	for k in result.keys():
+		var full_key := PREF_BSP_PREFIX + String(k)
+		if es.has_setting(full_key):
+			result[k] = _coerce_like(es.get_setting(full_key), result[k])
+	return result
+
+
+static func set_bsp_import_settings(opts: Dictionary) -> void:
+	var es := _es()
+	if es == null:
+		return
+	var defs := default_bsp_settings()
+	for k in defs.keys():
+		if opts.has(k):
+			es.set_setting(PREF_BSP_PREFIX + String(k), _coerce_like(opts[k], defs[k]))
+
+
+static func reset_bsp_import_settings() -> void:
+	set_bsp_import_settings(default_bsp_settings())
+
+
+static func _coerce_like(val: Variant, default_val: Variant) -> Variant:
+	match typeof(default_val):
+		TYPE_BOOL:
+			return bool(val)
+		TYPE_INT:
+			return int(val)
+		TYPE_FLOAT:
+			return float(val)
+		TYPE_STRING:
+			return String(val)
+		_:
+			return val
 
 
 static func is_valid_half_life_folder(folder_path: String = "") -> bool:

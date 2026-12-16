@@ -21,7 +21,10 @@ Pure GDScript Godot 4.2+ addon that imports GoldSrc (Half-Life 1) `.mdl` v10 mod
 - Native `.bsp` `EditorImportPlugin` for files inside `res://` plus **Project > Tools > Half-Life Tools > BSP Map Importer...**.
 
 ### Half-Life Tools Settings
-- **Project > Tools > Half-Life Tools > Settings...** stores your Half-Life installation path, active mod folder (with auto-detection), extra WAD folders, and default map output folder in `EditorSettings`.
+- **Project > Tools > Half-Life Tools > Settings (Paths & Defaults)...** stores your Half-Life installation path, active mod folder (with auto-detection), extra WAD folders, and default model/map output folders in `EditorSettings`.
+- **Project > Tools > Half-Life Tools > MDL Import Settings...** configures persistent default `.mdl` import options (scale, skin family, bodygroups, animations, root motion, events, texture filter/cutout, hitboxes, attachments) shared by the **MDL Model Importer** dialog and native `res://` `.mdl` imports.
+- **Project > Tools > Half-Life Tools > BSP Map Import Settings...** configures persistent default `.bsp` map import options (scale, sky/colliders, `func_illusionary` mode, chunking & occluders, lightmap atlas/overbright/dynamic weight, skybox, light brushes, entities, entity `.mdl` props/animations) shared by the **BSP Map Importer** dialog and native `res://` `.bsp` imports.
+- Both importer dialogs also include **Save as Default Settings** and quick-jump buttons to their settings tab.
 
 ## Installation (Godot 4.2+)
 

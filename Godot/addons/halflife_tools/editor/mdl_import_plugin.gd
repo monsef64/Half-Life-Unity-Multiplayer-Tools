@@ -42,18 +42,20 @@ func _get_import_order() -> int:
 
 
 func _get_import_options(_path: String, _preset_index: int) -> Array[Dictionary]:
+	HalfLifeToolsSettings.ensure_defaults()
+	var defs := HalfLifeToolsSettings.get_mdl_import_settings()
 	return [
-		{"name": "scale", "default_value": GoldSrcCoordinates.DEFAULT_SCALE, "property_hint": PROPERTY_HINT_RANGE, "hint_string": "0.001,10.0,0.0001"},
-		{"name": "skin_family", "default_value": 0},
-		{"name": "only_default_bodypart_models", "default_value": false},
-		{"name": "import_animations", "default_value": true},
-		{"name": "zero_motion_bone_movement", "default_value": true},
-		{"name": "import_animation_events", "default_value": true},
-		{"name": "use_cutout_for_masked_textures", "default_value": true},
-		{"name": "texture_filter_mode", "default_value": 0, "property_hint": PROPERTY_HINT_ENUM, "hint_string": "Auto,Point,Bilinear"},
-		{"name": "import_hitboxes", "default_value": true},
-		{"name": "hitbox_colliders_as_triggers", "default_value": true},
-		{"name": "import_attachments", "default_value": true},
+		{"name": "scale", "default_value": float(defs.get("scale", GoldSrcCoordinates.DEFAULT_SCALE)), "property_hint": PROPERTY_HINT_RANGE, "hint_string": "0.001,10.0,0.0001"},
+		{"name": "skin_family", "default_value": int(defs.get("skin_family", 0))},
+		{"name": "only_default_bodypart_models", "default_value": bool(defs.get("only_default_bodypart_models", false))},
+		{"name": "import_animations", "default_value": bool(defs.get("import_animations", true))},
+		{"name": "zero_motion_bone_movement", "default_value": bool(defs.get("zero_motion_bone_movement", true))},
+		{"name": "import_animation_events", "default_value": bool(defs.get("import_animation_events", true))},
+		{"name": "use_cutout_for_masked_textures", "default_value": bool(defs.get("use_cutout_for_masked_textures", true))},
+		{"name": "texture_filter_mode", "default_value": int(defs.get("texture_filter_mode", 0)), "property_hint": PROPERTY_HINT_ENUM, "hint_string": "Auto,Point,Bilinear"},
+		{"name": "import_hitboxes", "default_value": bool(defs.get("import_hitboxes", true))},
+		{"name": "hitbox_colliders_as_triggers", "default_value": bool(defs.get("hitbox_colliders_as_triggers", true))},
+		{"name": "import_attachments", "default_value": bool(defs.get("import_attachments", true))},
 	]
 
 
