@@ -5,6 +5,8 @@ extends AcceptDialog
 ## Editor dialog under Project > Tools > Half-Life Tools > MDL Model Importer...
 ## for importing any GoldSrc (.mdl v10) model from disk into Godot 4.
 
+signal open_settings_requested
+
 var _mdl_path_edit: LineEdit
 var _output_dir_edit: LineEdit
 var _spawn_in_scene_cb: CheckBox
@@ -172,6 +174,20 @@ func _build_ui() -> void:
 	_import_attachments_cb.button_pressed = true
 	vb.add_child(_import_attachments_cb)
 
+	var actions_row := HBoxContainer.new()
+	vb.add_child(actions_row)
+	var save_def_btn := Button.new()
+	save_def_btn.text = "Save as Default Settings"
+	save_def_btn.pressed.connect(_on_save_defaults_pressed)
+	actions_row.add_child(save_def_btn)
+	var settings_btn := Button.new()
+	settings_btn.text = "MDL Settings..."
+	settings_btn.pressed.connect(func() -> void:
+		hide()
+		open_settings_requested.emit()
+	)
+	actions_row.add_child(settings_btn)
+
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_status_label)
@@ -189,8 +205,52 @@ func _ready() -> void:
 
 
 func open_dialog() -> void:
+	HalfLifeToolsSettings.ensure_defaults()
+	var defs := HalfLifeToolsSettings.get_mdl_import_settings()
+	_output_dir_edit.text = HalfLifeToolsSettings.get_default_model_output_folder()
+	_spawn_in_scene_cb.button_pressed = bool(defs.get("spawn_in_active_scene", true))
+	_save_scene_cb.button_pressed = bool(defs.get("save_scene_and_resources", true))
+	_scale_spin.value = float(defs.get("scale", GoldSrcCoordinates.DEFAULT_SCALE))
+	_skin_spin.value = float(defs.get("skin_family", 0))
+	_only_default_bp_cb.button_pressed = bool(defs.get("only_default_bodypart_models", false))
+	_import_anims_cb.button_pressed = bool(defs.get("import_animations", true))
+	_zero_motion_cb.button_pressed = bool(defs.get("zero_motion_bone_movement", true))
+	_import_events_cb.button_pressed = bool(defs.get("import_animation_events", true))
+	_use_cutout_cb.button_pressed = bool(defs.get("use_cutout_for_masked_textures", true))
+	var filter_id := int(defs.get("texture_filter_mode", 0))
+	for i in range(_filter_opt.item_count):
+		if _filter_opt.get_item_id(i) == filter_id:
+			_filter_opt.select(i)
+			break
+	_import_hitboxes_cb.button_pressed = bool(defs.get("import_hitboxes", true))
+	_hitboxes_trigger_cb.button_pressed = bool(defs.get("hitbox_colliders_as_triggers", true))
+	_import_attachments_cb.button_pressed = bool(defs.get("import_attachments", true))
 	_status_label.text = ""
 	popup_centered()
+
+
+func _collect_options() -> Dictionary:
+	var opts := MdlPlayerModelBuilder.default_options()
+	opts["spawn_in_active_scene"] = _spawn_in_scene_cb.button_pressed
+	opts["save_scene_and_resources"] = _save_scene_cb.button_pressed
+	opts["scale"] = float(_scale_spin.value)
+	opts["skin_family"] = int(_skin_spin.value)
+	opts["only_default_bodypart_models"] = _only_default_bp_cb.button_pressed
+	opts["import_animations"] = _import_anims_cb.button_pressed
+	opts["zero_motion_bone_movement"] = _zero_motion_cb.button_pressed
+	opts["import_animation_events"] = _import_events_cb.button_pressed
+	opts["use_cutout_for_masked_textures"] = _use_cutout_cb.button_pressed
+	opts["texture_filter_mode"] = _filter_opt.get_selected_id()
+	opts["import_hitboxes"] = _import_hitboxes_cb.button_pressed
+	opts["hitbox_colliders_as_triggers"] = _hitboxes_trigger_cb.button_pressed
+	opts["import_attachments"] = _import_attachments_cb.button_pressed
+	return opts
+
+
+func _on_save_defaults_pressed() -> void:
+	HalfLifeToolsSettings.set_default_model_output_folder(_output_dir_edit.text)
+	HalfLifeToolsSettings.set_mdl_import_settings(_collect_options())
+	_status_label.text = "Saved current MDL import options as default settings."
 
 
 func _on_browse_pressed() -> void:

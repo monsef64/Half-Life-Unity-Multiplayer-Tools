@@ -5,6 +5,8 @@ extends AcceptDialog
 ## Editor dialog under Project > Tools > Half-Life Tools > BSP Map Importer...
 ## for importing any GoldSrc (.bsp v30) map from disk into Godot 4.
 
+signal open_settings_requested
+
 var _bsp_path_edit: LineEdit
 var _output_dir_edit: LineEdit
 var _spawn_in_scene_cb: CheckBox
@@ -290,6 +292,20 @@ func _build_ui() -> void:
 	_import_ent_mdl_anims_cb.button_pressed = false
 	vb.add_child(_import_ent_mdl_anims_cb)
 
+	var actions_row := HBoxContainer.new()
+	vb.add_child(actions_row)
+	var save_def_btn := Button.new()
+	save_def_btn.text = "Save as Default Settings"
+	save_def_btn.pressed.connect(_on_save_defaults_pressed)
+	actions_row.add_child(save_def_btn)
+	var settings_btn := Button.new()
+	settings_btn.text = "Map Settings..."
+	settings_btn.pressed.connect(func() -> void:
+		hide()
+		open_settings_requested.emit()
+	)
+	actions_row.add_child(settings_btn)
+
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_status_label)
@@ -308,9 +324,76 @@ func _ready() -> void:
 
 func open_dialog() -> void:
 	HalfLifeToolsSettings.ensure_defaults()
+	var defs := HalfLifeToolsSettings.get_bsp_import_settings()
 	_output_dir_edit.text = HalfLifeToolsSettings.get_default_map_output_folder()
+	_spawn_in_scene_cb.button_pressed = bool(defs.get("spawn_in_active_scene", true))
+	_save_scene_cb.button_pressed = bool(defs.get("save_scene_and_resources", true))
+	_scale_spin.value = float(defs.get("scale", GoldSrcCoordinates.DEFAULT_SCALE))
+	_hide_sky_cb.button_pressed = bool(defs.get("hide_sky_brushes", true))
+	_gen_colliders_cb.button_pressed = bool(defs.get("generate_colliders", true))
+	_gen_clip_cb.button_pressed = bool(defs.get("generate_clip_colliders", true))
+	_select_option_by_id(_illusionary_opt, int(defs.get("illusionary_collider_mode", BspMapBuilder.ILLUSIONARY_SOLID)))
+	_split_chunks_cb.button_pressed = bool(defs.get("split_world_for_occlusion_culling", true))
+	_chunk_size_spin.value = float(defs.get("world_chunk_size", 16.0))
+	_gen_occluders_cb.button_pressed = bool(defs.get("generate_occluders_for_occlusion_culling", false))
+	_import_lm_cb.button_pressed = bool(defs.get("import_lightmaps", true))
+	_select_option_by_id(_lm_atlas_opt, int(defs.get("lightmap_atlas_size", 2048)))
+	_lm_overbright_spin.value = float(defs.get("lightmap_overbright", 2.0))
+	_dyn_light_spin.value = float(defs.get("dynamic_light_weight", 0.25))
+	_select_option_by_id(_tex_filter_opt, int(defs.get("texture_filter_mode", 0)))
+	_import_sky_cb.button_pressed = bool(defs.get("import_skybox", true))
+	_apply_sky_cb.button_pressed = bool(defs.get("apply_skybox_to_world_environment", true))
+	_light_brushes_cb.button_pressed = bool(defs.get("create_lights_for_light_brushes", true))
+	_light_brush_int_spin.value = float(defs.get("light_brush_intensity", 1.0))
+	_import_entities_cb.button_pressed = bool(defs.get("import_entities", true))
+	_lights_for_ents_cb.button_pressed = bool(defs.get("create_lights_for_light_entities", false))
+	_import_ent_mdls_cb.button_pressed = bool(defs.get("import_entity_models", true))
+	_import_ent_mdl_anims_cb.button_pressed = bool(defs.get("import_entity_model_animations", false))
 	_status_label.text = ""
 	popup_centered()
+
+
+func _select_option_by_id(opt: OptionButton, target_id: int) -> void:
+	for i in range(opt.item_count):
+		if opt.get_item_id(i) == target_id:
+			opt.select(i)
+			return
+	if opt.item_count > 0:
+		opt.select(0)
+
+
+func _collect_options() -> Dictionary:
+	var opts := BspMapBuilder.default_options()
+	opts["spawn_in_active_scene"] = _spawn_in_scene_cb.button_pressed
+	opts["save_scene_and_resources"] = _save_scene_cb.button_pressed
+	opts["scale"] = float(_scale_spin.value)
+	opts["hide_sky_brushes"] = _hide_sky_cb.button_pressed
+	opts["generate_colliders"] = _gen_colliders_cb.button_pressed
+	opts["generate_clip_colliders"] = _gen_clip_cb.button_pressed
+	opts["illusionary_collider_mode"] = _illusionary_opt.get_selected_id()
+	opts["split_world_for_occlusion_culling"] = _split_chunks_cb.button_pressed
+	opts["world_chunk_size"] = float(_chunk_size_spin.value)
+	opts["generate_occluders_for_occlusion_culling"] = _gen_occluders_cb.button_pressed
+	opts["import_lightmaps"] = _import_lm_cb.button_pressed
+	opts["lightmap_atlas_size"] = _lm_atlas_opt.get_selected_id()
+	opts["lightmap_overbright"] = float(_lm_overbright_spin.value)
+	opts["dynamic_light_weight"] = float(_dyn_light_spin.value)
+	opts["texture_filter_mode"] = _tex_filter_opt.get_selected_id()
+	opts["import_skybox"] = _import_sky_cb.button_pressed
+	opts["apply_skybox_to_world_environment"] = _apply_sky_cb.button_pressed
+	opts["create_lights_for_light_brushes"] = _light_brushes_cb.button_pressed
+	opts["light_brush_intensity"] = float(_light_brush_int_spin.value)
+	opts["import_entities"] = _import_entities_cb.button_pressed
+	opts["create_lights_for_light_entities"] = _lights_for_ents_cb.button_pressed
+	opts["import_entity_models"] = _import_ent_mdls_cb.button_pressed
+	opts["import_entity_model_animations"] = _import_ent_mdl_anims_cb.button_pressed
+	return opts
+
+
+func _on_save_defaults_pressed() -> void:
+	HalfLifeToolsSettings.set_default_map_output_folder(_output_dir_edit.text)
+	HalfLifeToolsSettings.set_bsp_import_settings(_collect_options())
+	_status_label.text = "Saved current BSP map import options as default settings."
 
 
 func _make_header(text: String) -> Label:
@@ -343,28 +426,7 @@ func _on_import_pressed() -> void:
 		_status_label.text = "Error: Failed to parse GoldSrc BSP v30 map (see Output log)."
 		return
 
-	var opts := BspMapBuilder.default_options()
-	opts["scale"] = float(_scale_spin.value)
-	opts["hide_sky_brushes"] = _hide_sky_cb.button_pressed
-	opts["generate_colliders"] = _gen_colliders_cb.button_pressed
-	opts["generate_clip_colliders"] = _gen_clip_cb.button_pressed
-	opts["illusionary_collider_mode"] = _illusionary_opt.get_selected_id()
-	opts["split_world_for_occlusion_culling"] = _split_chunks_cb.button_pressed
-	opts["world_chunk_size"] = float(_chunk_size_spin.value)
-	opts["generate_occluders_for_occlusion_culling"] = _gen_occluders_cb.button_pressed
-	opts["import_lightmaps"] = _import_lm_cb.button_pressed
-	opts["lightmap_atlas_size"] = _lm_atlas_opt.get_selected_id()
-	opts["lightmap_overbright"] = float(_lm_overbright_spin.value)
-	opts["dynamic_light_weight"] = float(_dyn_light_spin.value)
-	opts["texture_filter_mode"] = _tex_filter_opt.get_selected_id()
-	opts["import_skybox"] = _import_sky_cb.button_pressed
-	opts["apply_skybox_to_world_environment"] = _apply_sky_cb.button_pressed
-	opts["create_lights_for_light_brushes"] = _light_brushes_cb.button_pressed
-	opts["light_brush_intensity"] = float(_light_brush_int_spin.value)
-	opts["import_entities"] = _import_entities_cb.button_pressed
-	opts["create_lights_for_light_entities"] = _lights_for_ents_cb.button_pressed
-	opts["import_entity_models"] = _import_ent_mdls_cb.button_pressed
-	opts["import_entity_model_animations"] = _import_ent_mdl_anims_cb.button_pressed
+	var opts := _collect_options()
 
 	var resolver := HalfLifeToolsSettings.make_bsp_resolver(path)
 	var result := BspMapBuilder.build(bsp_data, opts, resolver)
