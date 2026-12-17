@@ -259,15 +259,95 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             if (options.importPlayerWeapons)
                 options.pWeaponFiles = MdlImportSettings.ResolveSelectedPWeaponEntries(_mdlFilePath);
 
+            GameObject savedPrefab = ImportMdlToPrefabAsset(
+                _mdlFilePath,
+                normalizedOutput,
+                options,
+                out string prefabPath,
+                out int clipCount,
+                out int weaponCount);
+
+            if (savedPrefab == null)
+                return;
+
+            if (_spawnInScene)
+            {
+                var instance = PrefabUtility.InstantiatePrefab(savedPrefab) as GameObject;
+                if (instance != null)
+                {
+                    Undo.RegisterCreatedObjectUndo(instance, $"Import {savedPrefab.name}");
+                    Selection.activeGameObject = instance;
+                }
+            }
+            else
+            {
+                Selection.activeObject = savedPrefab;
+                EditorGUIUtility.PingObject(savedPrefab);
+            }
+
+            Debug.Log($"[Half-Life Tools] Imported '{savedPrefab.name}' to '{prefabPath}' " +
+                      $"(Animations: {clipCount}, HitBoxes: {_generateHitBoxes}, p_weapons: {weaponCount}).");
+        }
+
+        internal static GameObject ImportMdlToPrefabAsset(
+            string mdlFilePath,
+            string outputFolder,
+            MdlImportOptions options,
+            out string prefabPath,
+            out int clipCount,
+            out int weaponCount)
+        {
+            prefabPath = string.Empty;
+            clipCount = 0;
+            weaponCount = 0;
+
+            string normalizedOutput = string.IsNullOrWhiteSpace(outputFolder)
+                ? "Assets/HalfLifeModels"
+                : outputFolder.Trim().Replace('\\', '/').TrimEnd('/');
+
+            if (!normalizedOutput.Equals("Assets", StringComparison.OrdinalIgnoreCase) &&
+                !normalizedOutput.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+            {
+                EditorUtility.DisplayDialog(
+                    "Invalid Output Folder",
+                    "Output Folder must be inside 'Assets' (e.g. Assets/HalfLifeModels).",
+                    "OK");
+                return null;
+            }
+
+            MdlData mdlData;
+            try
+            {
+                var parser = new MdlV10Parser();
+                mdlData = parser.Parse(mdlFilePath);
+            }
+            catch (Exception ex)
+            {
+                EditorUtility.DisplayDialog("Failed to Parse MDL", ex.Message, "OK");
+                Debug.LogException(ex);
+                return null;
+            }
+
+            if (mdlData.IsSequenceGroupFile)
+            {
+                EditorUtility.DisplayDialog(
+                    "Sequence Group File",
+                    "The selected file is a GoldSrc sequence group file (IDSQ). Please select the main .mdl model file instead.",
+                    "OK");
+                return null;
+            }
+
             MdlBuildResult build = null;
             try
             {
                 build = MdlPlayerModelBuilder.Build(mdlData, options, AnimationUtility.SetAnimationEvents);
+                clipCount = build.Clips != null ? build.Clips.Count : 0;
+                weaponCount = build.AttachedWeapons != null ? build.AttachedWeapons.Count : 0;
 
                 string modelFolderName = SanitizeAssetName(
                     !string.IsNullOrWhiteSpace(build.Root.name)
                         ? build.Root.name
-                        : Path.GetFileNameWithoutExtension(_mdlFilePath),
+                        : Path.GetFileNameWithoutExtension(mdlFilePath),
                     "HalfLifeModel");
 
                 EnsureAssetFolder(normalizedOutput);
@@ -276,34 +356,18 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
                 SaveSubAssets(build, options, modelRootFolder, modelFolderName);
 
-                string prefabPath = AssetDatabase.GenerateUniqueAssetPath($"{modelRootFolder}/{modelFolderName}.prefab");
+                prefabPath = AssetDatabase.GenerateUniqueAssetPath($"{modelRootFolder}/{modelFolderName}.prefab");
                 GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(build.Root, prefabPath);
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
-
-                if (_spawnInScene && savedPrefab != null)
-                {
-                    var instance = PrefabUtility.InstantiatePrefab(savedPrefab) as GameObject;
-                    if (instance != null)
-                    {
-                        Undo.RegisterCreatedObjectUndo(instance, $"Import {modelFolderName}");
-                        Selection.activeGameObject = instance;
-                    }
-                }
-                else if (savedPrefab != null)
-                {
-                    Selection.activeObject = savedPrefab;
-                    EditorGUIUtility.PingObject(savedPrefab);
-                }
-
-                Debug.Log($"[Half-Life Tools] Imported '{modelFolderName}' to '{prefabPath}' " +
-                          $"(Animations: {build.Clips.Count}, HitBoxes: {_generateHitBoxes}, p_weapons: {build.AttachedWeapons.Count}).");
+                return savedPrefab;
             }
             catch (Exception ex)
             {
                 EditorUtility.DisplayDialog("Import Failed", ex.Message, "OK");
                 Debug.LogException(ex);
+                return null;
             }
             finally
             {
@@ -414,7 +478,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             }
         }
 
-        private static string ToProjectRelativeAssetsPath(string absolutePath)
+        internal static string ToProjectRelativeAssetsPath(string absolutePath)
         {
             string normPath = Path.GetFullPath(absolutePath).Replace('\\', '/').TrimEnd('/');
             string normDataPath = Path.GetFullPath(Application.dataPath).Replace('\\', '/').TrimEnd('/');
@@ -430,8 +494,13 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
         private string GetInitialMdlBrowseDirectory()
         {
-            if (!string.IsNullOrEmpty(_mdlFilePath) && File.Exists(_mdlFilePath))
-                return Path.GetDirectoryName(_mdlFilePath);
+            return GetInitialMdlBrowseDirectory(_mdlFilePath);
+        }
+
+        internal static string GetInitialMdlBrowseDirectory(string currentPath)
+        {
+            if (!string.IsNullOrEmpty(currentPath) && File.Exists(currentPath))
+                return Path.GetDirectoryName(currentPath);
 
             string hlFolder = EditorPrefs.GetString("HalfLifeTools.HalfLifeFolder", string.Empty);
             if (!string.IsNullOrWhiteSpace(hlFolder) && Directory.Exists(hlFolder))
