@@ -20,6 +20,8 @@ static func default_options() -> Dictionary:
 		"import_hitboxes": true,
 		"hitbox_colliders_as_triggers": true,
 		"import_attachments": true,
+		"import_player_weapons": false,
+		"p_weapon_files": [],
 	}
 
 
@@ -63,6 +65,20 @@ static func build(data: Dictionary, options: Dictionary = {}) -> Dictionary:
 	if opts["import_animations"]:
 		clips = MdlAnimationBuilder.build_animations(root, skeleton, data, opts)
 
+	var attached_weapons: Array[Node3D] = []
+	var weapon_entries: Array = opts.get("p_weapon_files", [])
+	if bool(opts.get("import_player_weapons", false)) and not weapon_entries.is_empty():
+		var w_res := attach_p_weapons(root, skeleton, data, weapon_entries, opts)
+		attached_weapons = w_res.get("weapons", [])
+		for wt in w_res.get("textures", []):
+			textures.append(wt)
+		for wm in w_res.get("materials", []):
+			materials.append(wm)
+		for wmesh in w_res.get("meshes", []):
+			meshes.append(wmesh)
+		for wc in w_res.get("clips", []):
+			clips.append(wc)
+
 	return {
 		"root": root,
 		"skeleton": skeleton,
@@ -70,6 +86,7 @@ static func build(data: Dictionary, options: Dictionary = {}) -> Dictionary:
 		"materials": materials,
 		"meshes": meshes,
 		"clips": clips,
+		"attached_weapons": attached_weapons,
 	}
 
 
@@ -425,6 +442,235 @@ static func _build_attachments(skeleton: Skeleton3D, data: Dictionary, scale: fl
 		marker.name = _clean_node_name(att_name, "attachment_%d" % i)
 		marker.position = GoldSrcCoordinates.vec_to_godot(att["org"], scale)
 		ba.add_child(marker)
+
+
+static func attach_p_weapons(
+		player_root: Node3D,
+		player_skeleton: Skeleton3D,
+		player_data: Dictionary,
+		weapon_entries: Array,
+		options: Dictionary) -> Dictionary:
+	var result := {
+		"weapons": [] as Array[Node3D],
+		"textures": [] as Array[ImageTexture],
+		"materials": [] as Array[StandardMaterial3D],
+		"meshes": [] as Array[ArrayMesh],
+		"clips": [] as Array[Animation],
+	}
+	if player_root == null or player_skeleton == null or player_skeleton.get_bone_count() == 0:
+		return result
+	if weapon_entries.is_empty():
+		return result
+
+	var player_file := String(player_data.get("model_name", "")).get_file().to_lower()
+	if player_file.begins_with("p_") or player_file.begins_with("v_") or player_file.begins_with("w_"):
+		return result
+
+	var player_bone_lookup: Dictionary = {}
+	for b in range(player_skeleton.get_bone_count()):
+		var b_key := player_skeleton.get_bone_name(b).to_lower()
+		if not player_bone_lookup.has(b_key):
+			player_bone_lookup[b_key] = b
+
+	var r_hand_idx := _find_right_hand_bone_index(player_skeleton, player_bone_lookup)
+	var scale: float = float(options.get("scale", GoldSrcCoordinates.DEFAULT_SCALE))
+	if scale <= 0.0:
+		scale = GoldSrcCoordinates.DEFAULT_SCALE
+
+	var weapon_attachment: BoneAttachment3D = null
+	var weapons_container: Node3D = null
+	var primary_anchor_pb := r_hand_idx
+	var used_weapon_names: Dictionary = {}
+
+	for entry in weapon_entries:
+		var w_path := ""
+		var w_name := ""
+		if entry is Dictionary:
+			w_path = String(entry.get("path", ""))
+			w_name = String(entry.get("id", ""))
+		elif entry is String:
+			w_path = String(entry)
+
+		if w_path.is_empty() or not FileAccess.file_exists(w_path):
+			continue
+		var w_data := MdlV10Parser.parse_file(w_path)
+		if w_data.is_empty() or bool(w_data.get("is_sequence_group_file", false)):
+			continue
+
+		var w_bones: Array = w_data.get("bones", [])
+		var matched_bones: Dictionary = {}
+		for wb in range(w_bones.size()):
+			var wb_name := _clean_node_name(String(w_bones[wb].get("name", "")), "bone_%d" % wb).to_lower()
+			var raw_wb_name := String(w_bones[wb].get("name", "")).strip_edges().to_lower()
+			if player_bone_lookup.has(raw_wb_name):
+				matched_bones[wb] = int(player_bone_lookup[raw_wb_name])
+			elif player_bone_lookup.has(wb_name):
+				matched_bones[wb] = int(player_bone_lookup[wb_name])
+
+		if matched_bones.is_empty() and r_hand_idx < 0:
+			continue
+
+		if weapon_attachment == null:
+			if primary_anchor_pb < 0:
+				for wb in range(w_bones.size()):
+					if matched_bones.has(wb):
+						primary_anchor_pb = int(matched_bones[wb])
+						break
+			if primary_anchor_pb < 0:
+				continue
+
+			weapon_attachment = BoneAttachment3D.new()
+			weapon_attachment.name = "WeaponAttachment"
+			weapon_attachment.bone_name = player_skeleton.get_bone_name(primary_anchor_pb)
+			player_skeleton.add_child(weapon_attachment)
+
+			weapons_container = Node3D.new()
+			weapons_container.name = "Weapons"
+			weapon_attachment.add_child(weapons_container)
+
+		if w_name.is_empty():
+			w_name = w_path.get_file().get_basename()
+		var node_name := _make_unique_name(_clean_node_name(w_name, "p_weapon"), used_weapon_names)
+
+		var built := _build_attached_p_weapon(
+			w_data,
+			node_name,
+			player_skeleton,
+			primary_anchor_pb,
+			matched_bones,
+			scale,
+			options
+		)
+		var w_root: Node3D = built.get("root", null)
+		if w_root == null:
+			continue
+
+		w_root.visible = (result["weapons"].is_empty())
+		weapons_container.add_child(w_root)
+		result["weapons"].append(w_root)
+
+		for wt in built.get("textures", []):
+			result["textures"].append(wt)
+		for wm in built.get("materials", []):
+			result["materials"].append(wm)
+		for wmesh in built.get("meshes", []):
+			result["meshes"].append(wmesh)
+		for wc in built.get("clips", []):
+			result["clips"].append(wc)
+
+	return result
+
+
+static func _build_attached_p_weapon(
+		w_data: Dictionary,
+		node_name: String,
+		player_skeleton: Skeleton3D,
+		primary_anchor_pb: int,
+		matched_bones: Dictionary,
+		scale: float,
+		options: Dictionary) -> Dictionary:
+	var w_opts := default_options()
+	for k in options.keys():
+		w_opts[k] = options[k]
+	w_opts["skin_family"] = 0
+	w_opts["import_hitboxes"] = false
+	w_opts["import_player_weapons"] = false
+
+	var w_root := Node3D.new()
+	w_root.name = node_name
+
+	var parsed_textures: Array = w_data.get("textures", [])
+	var textures := MdlMaterialFactory.build_textures(parsed_textures, w_opts)
+	var materials := MdlMaterialFactory.build_materials(textures, parsed_textures, w_opts)
+
+	var w_skeleton := Skeleton3D.new()
+	w_skeleton.name = "Skeleton3D"
+	w_root.add_child(w_skeleton)
+
+	_build_skeleton(w_skeleton, w_data, scale)
+	_apply_merged_bone_rests(w_skeleton, w_data, player_skeleton, primary_anchor_pb, matched_bones)
+
+	var mesh_result := _build_bodypart_meshes(w_root, w_skeleton, w_data, materials, w_opts, scale)
+	var meshes: Array[ArrayMesh] = mesh_result["meshes"]
+	for m in meshes:
+		if m != null and not m.resource_name.begins_with(node_name + "_"):
+			m.resource_name = "%s_%s" % [node_name, m.resource_name]
+
+	if bool(w_opts.get("import_attachments", true)):
+		_build_attachments(w_skeleton, w_data, scale)
+
+	var clips: Array[Animation] = []
+	var w_bones: Array = w_data.get("bones", [])
+	if bool(w_opts.get("import_animations", true)) and matched_bones.size() < w_bones.size():
+		var anim_opts := w_opts.duplicate()
+		anim_opts["skip_bone_indices"] = matched_bones
+		clips = MdlAnimationBuilder.build_animations(w_root, w_skeleton, w_data, anim_opts)
+
+	return {
+		"root": w_root,
+		"textures": textures,
+		"materials": materials,
+		"meshes": meshes,
+		"clips": clips,
+	}
+
+
+static func _apply_merged_bone_rests(
+		w_skeleton: Skeleton3D,
+		w_data: Dictionary,
+		player_skeleton: Skeleton3D,
+		primary_anchor_pb: int,
+		matched_bones: Dictionary) -> void:
+	var w_bones: Array = w_data.get("bones", [])
+	var bone_count := w_skeleton.get_bone_count()
+	if bone_count == 0:
+		return
+
+	if matched_bones.is_empty():
+		for wb in range(bone_count):
+			var parent_wb := int(w_bones[wb].get("parent", -1)) if wb < w_bones.size() else -1
+			if parent_wb < 0:
+				w_skeleton.set_bone_rest(wb, Transform3D.IDENTITY)
+		w_skeleton.reset_bone_poses()
+		return
+
+	var anchor_inv := player_skeleton.get_bone_global_rest(primary_anchor_pb).inverse()
+	for wb in range(bone_count):
+		if not matched_bones.has(wb):
+			continue
+		var pb: int = int(matched_bones[wb])
+		var target_in_anchor := anchor_inv * player_skeleton.get_bone_global_rest(pb)
+		var parent_wb := int(w_bones[wb].get("parent", -1)) if wb < w_bones.size() else -1
+		if parent_wb < 0 or parent_wb >= bone_count or parent_wb == wb:
+			w_skeleton.set_bone_rest(wb, target_in_anchor)
+		else:
+			var parent_g := w_skeleton.get_bone_global_rest(parent_wb)
+			w_skeleton.set_bone_rest(wb, parent_g.inverse() * target_in_anchor)
+
+	w_skeleton.reset_bone_poses()
+
+
+static func _find_right_hand_bone_index(skeleton: Skeleton3D, bone_lookup: Dictionary) -> int:
+	var candidates := [
+		"bip01 r hand",
+		"bip01 r_hand",
+		"bip01_r_hand",
+		"valvebiped.bip01_r_hand",
+		"r hand",
+		"r_hand",
+		"hand_r",
+		"righthand",
+		"right_hand",
+		"weapon_hand",
+	]
+	for key in candidates:
+		if bone_lookup.has(key):
+			return int(bone_lookup[key])
+	for b in range(skeleton.get_bone_count()):
+		var lower := skeleton.get_bone_name(b).to_lower()
+		if lower.contains("r hand") or lower.contains("r_hand") or lower.contains("righthand"):
+			return b
+	return -1
 
 
 static func _clamp_skin_family(data: Dictionary, requested: int) -> int:

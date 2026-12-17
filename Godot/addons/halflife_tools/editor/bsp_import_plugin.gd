@@ -63,6 +63,7 @@ func _get_import_options(_path: String, _preset_index: int) -> Array[Dictionary]
 		{"name": "create_lights_for_light_brushes", "default_value": bool(defs.get("create_lights_for_light_brushes", true))},
 		{"name": "light_brush_intensity", "default_value": float(defs.get("light_brush_intensity", 1.0)), "property_hint": PROPERTY_HINT_RANGE, "hint_string": "0.1,4.0,0.1"},
 		{"name": "import_entities", "default_value": bool(defs.get("import_entities", true))},
+		{"name": "include_bsp_entity_script", "default_value": bool(defs.get("include_bsp_entity_script", false))},
 		{"name": "create_lights_for_light_entities", "default_value": bool(defs.get("create_lights_for_light_entities", false))},
 		{"name": "import_entity_models", "default_value": bool(defs.get("import_entity_models", true))},
 		{"name": "import_entity_model_animations", "default_value": bool(defs.get("import_entity_model_animations", false))},

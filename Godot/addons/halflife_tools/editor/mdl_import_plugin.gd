@@ -56,6 +56,7 @@ func _get_import_options(_path: String, _preset_index: int) -> Array[Dictionary]
 		{"name": "import_hitboxes", "default_value": bool(defs.get("import_hitboxes", true))},
 		{"name": "hitbox_colliders_as_triggers", "default_value": bool(defs.get("hitbox_colliders_as_triggers", true))},
 		{"name": "import_attachments", "default_value": bool(defs.get("import_attachments", true))},
+		{"name": "import_player_weapons", "default_value": bool(defs.get("import_player_weapons", false))},
 	]
 
 
@@ -78,7 +79,13 @@ func _import(source_file: String, save_path: String, options: Dictionary, _platf
 		placeholder.free()
 		return ResourceSaver.save(p_scene, "%s.%s" % [save_path, _get_save_extension()])
 
-	var build_res := MdlPlayerModelBuilder.build(data, options)
+	var build_opts := options.duplicate()
+	if bool(build_opts.get("import_player_weapons", false)):
+		var defs := HalfLifeToolsSettings.get_mdl_import_settings()
+		var sel_weapons: PackedStringArray = defs.get("selected_p_weapons", HalfLifeToolsSettings.default_p_weapon_ids())
+		build_opts["p_weapon_files"] = HalfLifeToolsSettings.resolve_selected_p_weapon_entries(sel_weapons, abs_path)
+
+	var build_res := MdlPlayerModelBuilder.build(data, build_opts)
 	var root: Node3D = build_res.get("root", null)
 	if root == null:
 		return ERR_CANT_CREATE

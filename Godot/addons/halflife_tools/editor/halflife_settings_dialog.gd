@@ -39,6 +39,9 @@ var _mdl_filter_opt: OptionButton
 var _mdl_hitboxes_cb: CheckBox
 var _mdl_hitboxes_trigger_cb: CheckBox
 var _mdl_attachments_cb: CheckBox
+var _mdl_import_weapons_cb: CheckBox
+var _mdl_weapons_grid: GridContainer
+var _mdl_weapon_checkboxes: Dictionary = {}
 
 # Tab 2: BSP Map Import Settings
 var _bsp_spawn_cb: CheckBox
@@ -61,6 +64,7 @@ var _bsp_apply_sky_cb: CheckBox
 var _bsp_light_brushes_cb: CheckBox
 var _bsp_light_brush_int_spin: SpinBox
 var _bsp_import_entities_cb: CheckBox
+var _bsp_include_entity_script_cb: CheckBox
 var _bsp_lights_for_ents_cb: CheckBox
 var _bsp_import_ent_mdls_cb: CheckBox
 var _bsp_import_ent_mdl_anims_cb: CheckBox
@@ -313,6 +317,33 @@ func _build_mdl_tab() -> void:
 	vb.add_child(_mdl_attachments_cb)
 
 	vb.add_child(HSeparator.new())
+	vb.add_child(_make_header("Player p_weapons (World Held Models)"))
+
+	_mdl_import_weapons_cb = CheckBox.new()
+	_mdl_import_weapons_cb.text = "Import Player p_weapons (ordered & mounted to right hand)"
+	vb.add_child(_mdl_import_weapons_cb)
+
+	var wp_actions := HBoxContainer.new()
+	vb.add_child(wp_actions)
+	var sel_all_btn := Button.new()
+	sel_all_btn.text = "Select All"
+	sel_all_btn.pressed.connect(func() -> void: _set_all_weapon_checkboxes(true))
+	wp_actions.add_child(sel_all_btn)
+	var sel_none_btn := Button.new()
+	sel_none_btn.text = "Select None"
+	sel_none_btn.pressed.connect(func() -> void: _set_all_weapon_checkboxes(false))
+	wp_actions.add_child(sel_none_btn)
+	var refresh_wp_btn := Button.new()
+	refresh_wp_btn.text = "Refresh Mod Weapons"
+	refresh_wp_btn.pressed.connect(func() -> void: _rebuild_weapon_checkboxes(_get_selected_weapon_ids()))
+	wp_actions.add_child(refresh_wp_btn)
+
+	_mdl_weapons_grid = GridContainer.new()
+	_mdl_weapons_grid.columns = 2
+	_mdl_weapons_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(_mdl_weapons_grid)
+
+	vb.add_child(HSeparator.new())
 	var reset_btn := Button.new()
 	reset_btn.text = "Reset MDL Settings to Defaults"
 	reset_btn.pressed.connect(func() -> void:
@@ -505,6 +536,10 @@ func _build_bsp_tab() -> void:
 	_bsp_import_entities_cb.text = "Import All Entities (Brush & Point Entities)"
 	vb.add_child(_bsp_import_entities_cb)
 
+	_bsp_include_entity_script_cb = CheckBox.new()
+	_bsp_include_entity_script_cb.text = "Include Bsp Entity script"
+	vb.add_child(_bsp_include_entity_script_cb)
+
 	_bsp_lights_for_ents_cb = CheckBox.new()
 	_bsp_lights_for_ents_cb.text = "Create Lights for light* Entities"
 	vb.add_child(_bsp_lights_for_ents_cb)
@@ -568,6 +603,49 @@ func _apply_mdl_settings_to_ui(opts: Dictionary) -> void:
 	_mdl_hitboxes_cb.button_pressed = bool(opts.get("import_hitboxes", true))
 	_mdl_hitboxes_trigger_cb.button_pressed = bool(opts.get("hitbox_colliders_as_triggers", true))
 	_mdl_attachments_cb.button_pressed = bool(opts.get("import_attachments", true))
+	_mdl_import_weapons_cb.button_pressed = bool(opts.get("import_player_weapons", false))
+	var sel_weapons: PackedStringArray = HalfLifeToolsSettings._coerce_like(
+		opts.get("selected_p_weapons", HalfLifeToolsSettings.default_p_weapon_ids()),
+		HalfLifeToolsSettings.default_p_weapon_ids()
+	)
+	_rebuild_weapon_checkboxes(sel_weapons)
+
+
+func _rebuild_weapon_checkboxes(selected_ids: PackedStringArray) -> void:
+	var selected_set: Dictionary = {}
+	for wid in selected_ids:
+		selected_set[String(wid).strip_edges().to_lower()] = true
+
+	for child in _mdl_weapons_grid.get_children():
+		child.queue_free()
+	_mdl_weapon_checkboxes.clear()
+
+	for w in HalfLifeToolsSettings.get_available_p_weapons():
+		var wid := String(w["id"]).to_lower()
+		var cb := CheckBox.new()
+		cb.text = String(w["label"])
+		cb.button_pressed = selected_set.has(wid)
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_mdl_weapons_grid.add_child(cb)
+		_mdl_weapon_checkboxes[wid] = cb
+
+
+func _set_all_weapon_checkboxes(checked: bool) -> void:
+	for wid in _mdl_weapon_checkboxes.keys():
+		var cb: CheckBox = _mdl_weapon_checkboxes[wid]
+		if cb != null:
+			cb.button_pressed = checked
+
+
+func _get_selected_weapon_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for w in HalfLifeToolsSettings.get_available_p_weapons():
+		var wid := String(w["id"]).to_lower()
+		if _mdl_weapon_checkboxes.has(wid):
+			var cb: CheckBox = _mdl_weapon_checkboxes[wid]
+			if cb != null and cb.button_pressed:
+				ids.append(wid)
+	return ids
 
 
 func _apply_bsp_settings_to_ui(opts: Dictionary) -> void:
@@ -591,6 +669,7 @@ func _apply_bsp_settings_to_ui(opts: Dictionary) -> void:
 	_bsp_light_brushes_cb.button_pressed = bool(opts.get("create_lights_for_light_brushes", true))
 	_bsp_light_brush_int_spin.value = float(opts.get("light_brush_intensity", 1.0))
 	_bsp_import_entities_cb.button_pressed = bool(opts.get("import_entities", true))
+	_bsp_include_entity_script_cb.button_pressed = bool(opts.get("include_bsp_entity_script", false))
 	_bsp_lights_for_ents_cb.button_pressed = bool(opts.get("create_lights_for_light_entities", false))
 	_bsp_import_ent_mdls_cb.button_pressed = bool(opts.get("import_entity_models", true))
 	_bsp_import_ent_mdl_anims_cb.button_pressed = bool(opts.get("import_entity_model_animations", false))
@@ -611,6 +690,8 @@ func _collect_mdl_settings_from_ui() -> Dictionary:
 		"import_hitboxes": _mdl_hitboxes_cb.button_pressed,
 		"hitbox_colliders_as_triggers": _mdl_hitboxes_trigger_cb.button_pressed,
 		"import_attachments": _mdl_attachments_cb.button_pressed,
+		"import_player_weapons": _mdl_import_weapons_cb.button_pressed,
+		"selected_p_weapons": _get_selected_weapon_ids(),
 	}
 
 
@@ -636,6 +717,7 @@ func _collect_bsp_settings_from_ui() -> Dictionary:
 		"create_lights_for_light_brushes": _bsp_light_brushes_cb.button_pressed,
 		"light_brush_intensity": float(_bsp_light_brush_int_spin.value),
 		"import_entities": _bsp_import_entities_cb.button_pressed,
+		"include_bsp_entity_script": _bsp_include_entity_script_cb.button_pressed,
 		"create_lights_for_light_entities": _bsp_lights_for_ents_cb.button_pressed,
 		"import_entity_models": _bsp_import_ent_mdls_cb.button_pressed,
 		"import_entity_model_animations": _bsp_import_ent_mdl_anims_cb.button_pressed,

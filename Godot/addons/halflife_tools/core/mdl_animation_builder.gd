@@ -21,6 +21,7 @@ static func build_animations(
 		scale = GoldSrcCoordinates.DEFAULT_SCALE
 	var zero_motion: bool = options.get("zero_motion_bone_movement", true)
 	var import_events: bool = options.get("import_animation_events", true)
+	var skip_bones: Dictionary = options.get("skip_bone_indices", {})
 
 	var anim_player := AnimationPlayer.new()
 	anim_player.name = "AnimationPlayer"
@@ -58,6 +59,8 @@ static func build_animations(
 		var motion_type: int = int(desc.get("motion_type", 0)) if strip_motion else 0
 
 		for b_idx in range(num_bones):
+			if skip_bones.has(b_idx):
+				continue
 			var bone: Dictionary = bones_data[b_idx]
 			var bone_val: Array = bone["value"]
 			var bone_scale: Array = bone["scale"]
