@@ -208,7 +208,7 @@ namespace HalfLifeTools.BspMapImporter.Unity
 
             // Worldspawn entity metadata + skybox
             BspEntityData worldspawn = FindWorldspawn(data.Entities);
-            if (worldspawn != null)
+            if (options.includeBspEntityScript && worldspawn != null)
                 AttachEntityComponent(root, worldspawn);
 
             Material skyboxMaterial = null;
@@ -268,7 +268,8 @@ namespace HalfLifeTools.BspMapImporter.Unity
                             // Entity 'angle'/'angles' on doors, plats, buttons, and triggers specifies
                             // movement direction (SetMovedir), NOT visual rotation of the mesh.
                             entObj.transform.localRotation = Quaternion.identity;
-                            AttachEntityComponent(entObj, ent);
+                            if (options.includeBspEntityScript)
+                                AttachEntityComponent(entObj, ent);
 
                             bool isTrigger = className.StartsWith("trigger_", StringComparison.OrdinalIgnoreCase);
                             bool isIllusionary = string.Equals(className, "func_illusionary", StringComparison.OrdinalIgnoreCase);
@@ -328,7 +329,8 @@ namespace HalfLifeTools.BspMapImporter.Unity
                                 entObj.transform.localPosition = PositionToUnity(gsOrigin, scale);
 
                             entObj.transform.localRotation = EntityAnglesToUnity(ent);
-                            AttachEntityComponent(entObj, ent);
+                            if (options.includeBspEntityScript)
+                                AttachEntityComponent(entObj, ent);
 
                             if (options.createUnityLightsForLightEntities &&
                                 className.StartsWith("light", StringComparison.OrdinalIgnoreCase))

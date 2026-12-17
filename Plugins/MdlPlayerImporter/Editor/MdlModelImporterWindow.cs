@@ -19,6 +19,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
         [SerializeField] private bool _includeAnimations = true;
         [SerializeField] private bool _generateHitBoxes = false;
+        [SerializeField] private bool _importPlayerWeapons = false;
         [SerializeField] private bool _spawnInScene = true;
 
         [SerializeField] private bool _showAdvanced = false;
@@ -26,12 +27,22 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
         private Vector2 _scrollPos;
 
-        [MenuItem("Half-Life Tools/Model Importer")]
+        [MenuItem("Half-Life Tools/Model Importer", priority = 10)]
         public static void ShowWindow()
         {
             var window = GetWindow<MdlModelImporterWindow>("HL Model Importer");
-            window.minSize = new Vector2(420f, 320f);
+            window.minSize = new Vector2(420f, 360f);
             window.Show();
+        }
+
+        private void OnEnable()
+        {
+            var defs = MdlImportSettings.LoadDefaultOptions();
+            _outputFolder = MdlImportSettings.DefaultModelOutputFolder;
+            _includeAnimations = defs.importAnimations;
+            _generateHitBoxes = defs.importHitBoxes;
+            _importPlayerWeapons = defs.importPlayerWeapons;
+            _advancedOptions = defs;
         }
 
         private void OnGUI()
@@ -92,7 +103,32 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             EditorGUILayout.LabelField("Import Options", EditorStyles.boldLabel);
             _includeAnimations = EditorGUILayout.ToggleLeft("Include Animations", _includeAnimations);
             _generateHitBoxes = EditorGUILayout.ToggleLeft("Generate Hitboxes", _generateHitBoxes);
+            _importPlayerWeapons = EditorGUILayout.ToggleLeft("Import Player p_weapons (if Player Model)", _importPlayerWeapons);
+            if (_importPlayerWeapons)
+            {
+                int selectedCount = MdlImportSettings.GetSelectedPWeaponIds().Count;
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField($"Selected p_weapons: {selectedCount} (in game slot order)", EditorStyles.miniLabel);
+                if (GUILayout.Button("Select Weapons...", GUILayout.Width(130f)))
+                    MdlImportSettingsWindow.ShowWindow();
+                EditorGUILayout.EndHorizontal();
+            }
             _spawnInScene = EditorGUILayout.ToggleLeft("Spawn Prefab Into Active Scene", _spawnInScene);
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Save as Default Settings"))
+            {
+                var saved = _advancedOptions.Clone();
+                saved.importAnimations = _includeAnimations;
+                saved.importHitBoxes = _generateHitBoxes;
+                saved.importPlayerWeapons = _importPlayerWeapons;
+                MdlImportSettings.DefaultModelOutputFolder = _outputFolder;
+                MdlImportSettings.SaveDefaultOptions(saved);
+                Debug.Log("[Half-Life Tools] Saved current MDL import options as defaults.");
+            }
+            if (GUILayout.Button("MDL Settings...", GUILayout.Width(110f)))
+                MdlImportSettingsWindow.ShowWindow();
+            EditorGUILayout.EndHorizontal();
 
             EditorGUILayout.Space(6f);
 
@@ -219,6 +255,9 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             var options = _advancedOptions.Clone();
             options.importAnimations = _includeAnimations;
             options.importHitBoxes = _generateHitBoxes;
+            options.importPlayerWeapons = _importPlayerWeapons;
+            if (options.importPlayerWeapons)
+                options.pWeaponFiles = MdlImportSettings.ResolveSelectedPWeaponEntries(_mdlFilePath);
 
             MdlBuildResult build = null;
             try
@@ -259,7 +298,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 }
 
                 Debug.Log($"[Half-Life Tools] Imported '{modelFolderName}' to '{prefabPath}' " +
-                          $"(Animations: {build.Clips.Count}, HitBoxes: {_generateHitBoxes}).");
+                          $"(Animations: {build.Clips.Count}, HitBoxes: {_generateHitBoxes}, p_weapons: {build.AttachedWeapons.Count}).");
             }
             catch (Exception ex)
             {

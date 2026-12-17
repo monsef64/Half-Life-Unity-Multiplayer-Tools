@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace HalfLifeTools.MdlPlayerImporter.Unity
@@ -16,6 +17,21 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         Auto = 0,
         Point = 1,
         Bilinear = 2
+    }
+
+    [Serializable]
+    public sealed class MdlWeaponFileEntry
+    {
+        public string weaponId;
+        public string filePath;
+
+        public MdlWeaponFileEntry() { }
+
+        public MdlWeaponFileEntry(string weaponId, string filePath)
+        {
+            this.weaponId = weaponId;
+            this.filePath = filePath;
+        }
     }
 
     [Serializable]
@@ -60,9 +76,27 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         [Tooltip("Imports MDL attachment points as child Transform markers.")]
         public bool importAttachments = true;
 
+        [Header("Player Weapons (p_weapons)")]
+        [Tooltip("When importing a player model, also imports selected p_*.mdl world weapons ordered and positioned in the player's right hand like the original game (off by default).")]
+        public bool importPlayerWeapons = false;
+
+        [NonSerialized]
+        public List<MdlWeaponFileEntry> pWeaponFiles;
+
         public MdlImportOptions Clone()
         {
-            return (MdlImportOptions)MemberwiseClone();
+            var copy = (MdlImportOptions)MemberwiseClone();
+            if (pWeaponFiles != null)
+            {
+                copy.pWeaponFiles = new List<MdlWeaponFileEntry>(pWeaponFiles.Count);
+                for (int i = 0; i < pWeaponFiles.Count; i++)
+                {
+                    var e = pWeaponFiles[i];
+                    if (e != null)
+                        copy.pWeaponFiles.Add(new MdlWeaponFileEntry(e.weaponId, e.filePath));
+                }
+            }
+            return copy;
         }
     }
 }

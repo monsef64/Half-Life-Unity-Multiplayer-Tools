@@ -27,6 +27,19 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             Action<AnimationClip, AnimationEvent[]> setClipEvents,
             out Avatar genericAvatar)
         {
+            return BuildAnimations(root, armature, data, bones, options, setClipEvents, null, out genericAvatar);
+        }
+
+        public static List<AnimationClip> BuildAnimations(
+            GameObject root,
+            Transform armature,
+            MdlData data,
+            Transform[] bones,
+            MdlImportOptions options,
+            Action<AnimationClip, AnimationEvent[]> setClipEvents,
+            HashSet<int> skipBoneIndices,
+            out Avatar genericAvatar)
+        {
             genericAvatar = null;
             var clips = new List<AnimationClip>();
 
@@ -72,6 +85,9 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
 
                 for (int boneIdx = 0; boneIdx < numBones; boneIdx++)
                 {
+                    if (skipBoneIndices != null && skipBoneIndices.Contains(boneIdx))
+                        continue;
+
                     var bone = data.Bones[boneIdx];
                     string bonePath = bonePaths[boneIdx];
 

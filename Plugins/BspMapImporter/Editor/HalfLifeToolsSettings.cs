@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using HalfLifeTools.BspMapImporter.Unity;
 using UnityEditor;
 
 namespace HalfLifeTools.BspMapImporter.Editor
 {
     /// <summary>
     /// Stores and resolves Half-Life installation paths (WADs, skyboxes, models, maps)
-    /// via Unity EditorPrefs so all Half-Life Tools plugins can access them.
+    /// and default BSP map import settings via Unity EditorPrefs.
     /// </summary>
     public static class HalfLifeToolsSettings
     {
@@ -15,6 +16,29 @@ namespace HalfLifeTools.BspMapImporter.Editor
         public const string PrefModFolder = "HalfLifeTools.ModFolder";
         public const string PrefExtraWadFolders = "HalfLifeTools.ExtraWadFolders";
         public const string PrefDefaultMapOutputFolder = "HalfLifeTools.DefaultMapOutputFolder";
+
+        public const string PrefBspScale = "HalfLifeTools.Bsp.Scale";
+        public const string PrefBspHideSkyBrushes = "HalfLifeTools.Bsp.HideSkyBrushes";
+        public const string PrefBspGenerateColliders = "HalfLifeTools.Bsp.GenerateColliders";
+        public const string PrefBspGenerateClipColliders = "HalfLifeTools.Bsp.GenerateClipColliders";
+        public const string PrefBspIllusionaryColliderMode = "HalfLifeTools.Bsp.IllusionaryColliderMode";
+        public const string PrefBspSplitWorld = "HalfLifeTools.Bsp.SplitWorldForOcclusionCulling";
+        public const string PrefBspWorldChunkSize = "HalfLifeTools.Bsp.WorldChunkSize";
+        public const string PrefBspMarkStaticOcclusion = "HalfLifeTools.Bsp.MarkStaticForOcclusionCulling";
+        public const string PrefBspImportLightmaps = "HalfLifeTools.Bsp.ImportLightmaps";
+        public const string PrefBspLightmapAtlasSize = "HalfLifeTools.Bsp.LightmapAtlasSize";
+        public const string PrefBspLightmapOverbright = "HalfLifeTools.Bsp.LightmapOverbright";
+        public const string PrefBspDynamicLightWeight = "HalfLifeTools.Bsp.DynamicLightWeight";
+        public const string PrefBspTextureFilterMode = "HalfLifeTools.Bsp.TextureFilterMode";
+        public const string PrefBspImportSkybox = "HalfLifeTools.Bsp.ImportSkybox";
+        public const string PrefBspApplySkyboxToScene = "HalfLifeTools.Bsp.ApplySkyboxToScene";
+        public const string PrefBspImportEntities = "HalfLifeTools.Bsp.ImportEntities";
+        public const string PrefBspIncludeEntityScript = "HalfLifeTools.Bsp.IncludeBspEntityScript";
+        public const string PrefBspCreateLightsForLightEntities = "HalfLifeTools.Bsp.CreateUnityLightsForLightEntities";
+        public const string PrefBspCreateLightsForLightBrushes = "HalfLifeTools.Bsp.CreateLightsForLightBrushes";
+        public const string PrefBspLightBrushIntensity = "HalfLifeTools.Bsp.LightBrushIntensity";
+        public const string PrefBspImportEntityModels = "HalfLifeTools.Bsp.ImportEntityModels";
+        public const string PrefBspImportEntityModelAnims = "HalfLifeTools.Bsp.ImportEntityModelAnimations";
 
         public static string HalfLifeFolder
         {
@@ -46,6 +70,71 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 return string.IsNullOrWhiteSpace(folder) ? "Assets/HalfLifeMaps" : folder.Trim();
             }
             set => EditorPrefs.SetString(PrefDefaultMapOutputFolder, string.IsNullOrWhiteSpace(value) ? "Assets/HalfLifeMaps" : value.Trim());
+        }
+
+        public static BspImportOptions LoadBspImportOptions()
+        {
+            var defaults = new BspImportOptions();
+            return new BspImportOptions
+            {
+                scale = EditorPrefs.GetFloat(PrefBspScale, defaults.scale),
+                hideSkyBrushes = EditorPrefs.GetBool(PrefBspHideSkyBrushes, defaults.hideSkyBrushes),
+                generateColliders = EditorPrefs.GetBool(PrefBspGenerateColliders, defaults.generateColliders),
+                generateClipColliders = EditorPrefs.GetBool(PrefBspGenerateClipColliders, defaults.generateClipColliders),
+                illusionaryColliderMode = (BspIllusionaryColliderMode)EditorPrefs.GetInt(PrefBspIllusionaryColliderMode, (int)defaults.illusionaryColliderMode),
+                splitWorldForOcclusionCulling = EditorPrefs.GetBool(PrefBspSplitWorld, defaults.splitWorldForOcclusionCulling),
+                worldChunkSize = EditorPrefs.GetFloat(PrefBspWorldChunkSize, defaults.worldChunkSize),
+                markStaticForOcclusionCulling = EditorPrefs.GetBool(PrefBspMarkStaticOcclusion, defaults.markStaticForOcclusionCulling),
+                importLightmaps = EditorPrefs.GetBool(PrefBspImportLightmaps, defaults.importLightmaps),
+                lightmapAtlasSize = EditorPrefs.GetInt(PrefBspLightmapAtlasSize, defaults.lightmapAtlasSize),
+                lightmapOverbright = EditorPrefs.GetFloat(PrefBspLightmapOverbright, defaults.lightmapOverbright),
+                dynamicLightWeight = EditorPrefs.GetFloat(PrefBspDynamicLightWeight, defaults.dynamicLightWeight),
+                textureFilterMode = (BspTextureFilterMode)EditorPrefs.GetInt(PrefBspTextureFilterMode, (int)defaults.textureFilterMode),
+                importSkybox = EditorPrefs.GetBool(PrefBspImportSkybox, defaults.importSkybox),
+                applySkyboxToScene = EditorPrefs.GetBool(PrefBspApplySkyboxToScene, defaults.applySkyboxToScene),
+                importEntities = EditorPrefs.GetBool(PrefBspImportEntities, defaults.importEntities),
+                includeBspEntityScript = EditorPrefs.GetBool(PrefBspIncludeEntityScript, defaults.includeBspEntityScript),
+                createUnityLightsForLightEntities = EditorPrefs.GetBool(PrefBspCreateLightsForLightEntities, defaults.createUnityLightsForLightEntities),
+                createLightsForLightBrushes = EditorPrefs.GetBool(PrefBspCreateLightsForLightBrushes, defaults.createLightsForLightBrushes),
+                lightBrushIntensity = EditorPrefs.GetFloat(PrefBspLightBrushIntensity, defaults.lightBrushIntensity),
+                importEntityModels = EditorPrefs.GetBool(PrefBspImportEntityModels, defaults.importEntityModels),
+                importEntityModelAnimations = EditorPrefs.GetBool(PrefBspImportEntityModelAnims, defaults.importEntityModelAnimations),
+            };
+        }
+
+        public static void SaveBspImportOptions(BspImportOptions options)
+        {
+            if (options == null)
+                return;
+
+            EditorPrefs.SetFloat(PrefBspScale, options.scale > 0f ? options.scale : 0.0254f);
+            EditorPrefs.SetBool(PrefBspHideSkyBrushes, options.hideSkyBrushes);
+            EditorPrefs.SetBool(PrefBspGenerateColliders, options.generateColliders);
+            EditorPrefs.SetBool(PrefBspGenerateClipColliders, options.generateClipColliders);
+            EditorPrefs.SetInt(PrefBspIllusionaryColliderMode, (int)options.illusionaryColliderMode);
+            EditorPrefs.SetBool(PrefBspSplitWorld, options.splitWorldForOcclusionCulling);
+            EditorPrefs.SetFloat(PrefBspWorldChunkSize, options.worldChunkSize);
+            EditorPrefs.SetBool(PrefBspMarkStaticOcclusion, options.markStaticForOcclusionCulling);
+            EditorPrefs.SetBool(PrefBspImportLightmaps, options.importLightmaps);
+            EditorPrefs.SetInt(PrefBspLightmapAtlasSize, options.lightmapAtlasSize);
+            EditorPrefs.SetFloat(PrefBspLightmapOverbright, options.lightmapOverbright);
+            EditorPrefs.SetFloat(PrefBspDynamicLightWeight, options.dynamicLightWeight);
+            EditorPrefs.SetInt(PrefBspTextureFilterMode, (int)options.textureFilterMode);
+            EditorPrefs.SetBool(PrefBspImportSkybox, options.importSkybox);
+            EditorPrefs.SetBool(PrefBspApplySkyboxToScene, options.applySkyboxToScene);
+            EditorPrefs.SetBool(PrefBspImportEntities, options.importEntities);
+            EditorPrefs.SetBool(PrefBspIncludeEntityScript, options.includeBspEntityScript);
+            EditorPrefs.SetBool(PrefBspCreateLightsForLightEntities, options.createUnityLightsForLightEntities);
+            EditorPrefs.SetBool(PrefBspCreateLightsForLightBrushes, options.createLightsForLightBrushes);
+            EditorPrefs.SetFloat(PrefBspLightBrushIntensity, options.lightBrushIntensity);
+            EditorPrefs.SetBool(PrefBspImportEntityModels, options.importEntityModels);
+            EditorPrefs.SetBool(PrefBspImportEntityModelAnims, options.importEntityModelAnimations);
+        }
+
+        public static void ResetBspImportOptions()
+        {
+            SaveBspImportOptions(new BspImportOptions());
+            DefaultMapOutputFolder = "Assets/HalfLifeMaps";
         }
 
         public static bool IsValidHalfLifeFolder(string folderPath = null)
