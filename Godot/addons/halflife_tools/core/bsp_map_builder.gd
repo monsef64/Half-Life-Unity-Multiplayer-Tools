@@ -165,6 +165,7 @@ static func default_options() -> Dictionary:
 		"import_skybox": true,
 		"apply_skybox_to_world_environment": true,
 		"import_entities": true,
+		"include_bsp_entity_script": false,
 		"create_lights_for_light_entities": false,
 		"create_lights_for_light_brushes": true,
 		"light_brush_intensity": 1.0,
@@ -253,7 +254,8 @@ static func build(data: Dictionary, options: Dictionary = {}, resolver: Dictiona
 
 	var entities: Array = data.get("entities", [])
 	var worldspawn := _find_worldspawn(entities)
-	if not worldspawn.is_empty():
+	var include_ent_script := bool(opts.get("include_bsp_entity_script", false))
+	if include_ent_script and not worldspawn.is_empty():
 		_attach_entity_metadata(root, worldspawn)
 
 	var skybox_material: ShaderMaterial = null
@@ -339,7 +341,8 @@ static func build(data: Dictionary, options: Dictionary = {}, resolver: Dictiona
 				var gs_origin := _resolve_brush_entity_origin(ent, cls_lower, bsp_model, target_name_lookup)
 				ent_node.position = GoldSrcCoordinates.vec_to_godot(gs_origin, scale)
 				ent_node.basis = Basis.IDENTITY
-				_attach_entity_metadata(ent_node, ent)
+				if include_ent_script:
+					_attach_entity_metadata(ent_node, ent)
 
 				var render_mode := BspEntityParser.ent_get_int(ent, "rendermode", 0)
 				var render_amt := BspEntityParser.ent_get_int(ent, "renderamt", 255)
@@ -388,7 +391,8 @@ static func build(data: Dictionary, options: Dictionary = {}, resolver: Dictiona
 				if o_res["ok"]:
 					ent_node.position = GoldSrcCoordinates.vec_to_godot(o_res["value"], scale)
 				ent_node.basis = _entity_angles_to_basis(ent)
-				_attach_entity_metadata(ent_node, ent)
+				if include_ent_script:
+					_attach_entity_metadata(ent_node, ent)
 
 				if opts["create_lights_for_light_entities"] and cls_lower.begins_with("light"):
 					_attach_godot_light(ent_node, ent, cls_lower)
@@ -1028,21 +1032,26 @@ static func _find_worldspawn(entities: Array) -> Dictionary:
 
 
 static func _attach_entity_metadata(node: Node3D, ent: Dictionary) -> void:
-	node.set_script(BspEntity)
-	node.set("bsp_class_name", String(ent.get("classname", "")))
-	node.set("target_name", BspEntityParser.ent_get_string(ent, "targetname", ""))
-	node.set("target", BspEntityParser.ent_get_string(ent, "target", ""))
-	node.set("model", BspEntityParser.ent_get_string(ent, "model", ""))
-	node.set("spawn_flags", BspEntityParser.ent_get_int(ent, "spawnflags", 0))
+	var target_node: Node3D = node
+	if node.get_class() != "Node3D":
+		target_node = Node3D.new()
+		target_node.name = "BspEntity"
+		node.add_child(target_node)
+	target_node.set_script(BspEntity)
+	target_node.set("bsp_class_name", String(ent.get("classname", "")))
+	target_node.set("target_name", BspEntityParser.ent_get_string(ent, "targetname", ""))
+	target_node.set("target", BspEntityParser.ent_get_string(ent, "target", ""))
+	target_node.set("model", BspEntityParser.ent_get_string(ent, "model", ""))
+	target_node.set("spawn_flags", BspEntityParser.ent_get_int(ent, "spawnflags", 0))
 	var o_res := BspEntityParser.ent_try_get_vec3(ent, "origin")
 	if o_res["ok"]:
-		node.set("goldsrc_origin", o_res["value"])
+		target_node.set("goldsrc_origin", o_res["value"])
 	var a_res := BspEntityParser.ent_try_get_vec3(ent, "angles")
 	if a_res["ok"]:
-		node.set("goldsrc_angles", a_res["value"])
+		target_node.set("goldsrc_angles", a_res["value"])
 	else:
-		node.set("goldsrc_angles", Vector3(0.0, BspEntityParser.ent_get_float(ent, "angle", 0.0), 0.0))
-	node.set("properties", ent.get("properties", {}).duplicate())
+		target_node.set("goldsrc_angles", Vector3(0.0, BspEntityParser.ent_get_float(ent, "angle", 0.0), 0.0))
+	target_node.set("properties", ent.get("properties", {}).duplicate())
 
 
 static func _attach_godot_light(parent: Node3D, ent: Dictionary, cls_lower: String) -> void:

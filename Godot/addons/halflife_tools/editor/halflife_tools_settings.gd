@@ -14,15 +14,43 @@ const PREF_MAP_OUTPUT := "halflife_tools/default_map_output_folder"
 const PREF_MDL_PREFIX := "halflife_tools/mdl/"
 const PREF_BSP_PREFIX := "halflife_tools/bsp/"
 
+# Standard Half-Life 1 p_*.mdl weapons in canonical game slot/weapon order.
+const STANDARD_P_WEAPONS := [
+	{"id": "p_crowbar", "label": "1. Crowbar (p_crowbar.mdl)", "file": "p_crowbar.mdl"},
+	{"id": "p_9mmhandgun", "label": "2. 9mm Handgun / Glock (p_9mmhandgun.mdl)", "file": "p_9mmhandgun.mdl"},
+	{"id": "p_357", "label": "2. .357 Magnum (p_357.mdl)", "file": "p_357.mdl"},
+	{"id": "p_9mmar", "label": "3. MP5 / 9mm AR (p_9mmAR.mdl)", "file": "p_9mmAR.mdl"},
+	{"id": "p_shotgun", "label": "3. Shotgun (p_shotgun.mdl)", "file": "p_shotgun.mdl"},
+	{"id": "p_crossbow", "label": "3. Crossbow (p_crossbow.mdl)", "file": "p_crossbow.mdl"},
+	{"id": "p_rpg", "label": "4. RPG (p_rpg.mdl)", "file": "p_rpg.mdl"},
+	{"id": "p_gauss", "label": "4. Gauss / Tau Cannon (p_gauss.mdl)", "file": "p_gauss.mdl"},
+	{"id": "p_egon", "label": "4. Egon / Gluon Gun (p_egon.mdl)", "file": "p_egon.mdl"},
+	{"id": "p_hgun", "label": "4. Hornet Gun (p_hgun.mdl)", "file": "p_hgun.mdl"},
+	{"id": "p_grenade", "label": "5. Hand Grenade (p_grenade.mdl)", "file": "p_grenade.mdl"},
+	{"id": "p_satchel", "label": "5. Satchel Charge (p_satchel.mdl)", "file": "p_satchel.mdl"},
+	{"id": "p_tripmine", "label": "5. Tripmine (p_tripmine.mdl)", "file": "p_tripmine.mdl"},
+	{"id": "p_squeak", "label": "5. Snark (p_squeak.mdl)", "file": "p_squeak.mdl"},
+]
+
 
 static func _es() -> EditorSettings:
 	return EditorInterface.get_editor_settings() if Engine.is_editor_hint() else null
 
 
+static func default_p_weapon_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for entry in STANDARD_P_WEAPONS:
+		ids.append(String(entry["id"]))
+	return ids
+
+
 static func default_mdl_settings() -> Dictionary:
 	var d := MdlPlayerModelBuilder.default_options()
+	d.erase("p_weapon_files")
 	d["spawn_in_active_scene"] = true
 	d["save_scene_and_resources"] = true
+	d["import_player_weapons"] = false
+	d["selected_p_weapons"] = default_p_weapon_ids()
 	return d
 
 
@@ -194,8 +222,107 @@ static func _coerce_like(val: Variant, default_val: Variant) -> Variant:
 			return float(val)
 		TYPE_STRING:
 			return String(val)
+		TYPE_PACKED_STRING_ARRAY:
+			var arr := PackedStringArray()
+			if val is PackedStringArray:
+				return val
+			elif val is Array:
+				for item in val:
+					arr.append(String(item))
+				return arr
+			elif val is String:
+				for part in String(val).split(",", false):
+					var s := part.strip_edges()
+					if not s.is_empty():
+						arr.append(s)
+				return arr
+			return default_val
 		_:
 			return val
+
+
+static func get_available_p_weapons() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for entry in STANDARD_P_WEAPONS:
+		var id := String(entry["id"]).to_lower()
+		seen[id] = true
+		result.append(entry.duplicate())
+
+	var extras: Array[Dictionary] = []
+	for search_root in get_search_folders_for_current_config(""):
+		var models_dir := _find_subdir_ci(search_root, ["models"])
+		if models_dir.is_empty():
+			continue
+		var da := DirAccess.open(models_dir)
+		if da == null:
+			continue
+		for f in da.get_files():
+			var lower := f.to_lower()
+			if not lower.begins_with("p_") or not lower.ends_with(".mdl"):
+				continue
+			var base_id := f.get_basename().to_lower()
+			if seen.has(base_id):
+				continue
+			seen[base_id] = true
+			extras.append({
+				"id": base_id,
+				"label": "%s (%s)" % [f.get_basename(), f],
+				"file": f,
+			})
+
+	extras.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["id"]) < String(b["id"]))
+	for ex in extras:
+		result.append(ex)
+	return result
+
+
+static func resolve_p_weapon_file(weapon_file: String, player_mdl_path: String = "") -> String:
+	var clean_file := weapon_file.strip_edges()
+	if clean_file.is_empty():
+		return ""
+
+	if not player_mdl_path.is_empty():
+		var mdl_dir := player_mdl_path.get_base_dir()
+		if not mdl_dir.is_empty():
+			for candidate_dir in [
+				mdl_dir,
+				mdl_dir.get_base_dir(),
+				mdl_dir.get_base_dir().get_base_dir(),
+				_find_subdir_ci(mdl_dir, ["models"]),
+			]:
+				var found := _find_file_ci(candidate_dir, clean_file)
+				if not found.is_empty():
+					return found
+
+	return resolve_relative_asset_file("models/" + clean_file, player_mdl_path)
+
+
+static func resolve_selected_p_weapon_entries(selected_ids: PackedStringArray, player_mdl_path: String = "") -> Array[Dictionary]:
+	var selected_set: Dictionary = {}
+	for s in selected_ids:
+		var key := String(s).strip_edges().to_lower()
+		if not key.is_empty():
+			selected_set[key] = true
+
+	var entries: Array[Dictionary] = []
+	if selected_set.is_empty():
+		return entries
+
+	for w in get_available_p_weapons():
+		var wid := String(w["id"]).to_lower()
+		var wfile := String(w["file"])
+		if not selected_set.has(wid) and not selected_set.has(wfile.to_lower()):
+			continue
+		var disk_path := resolve_p_weapon_file(wfile, player_mdl_path)
+		if disk_path.is_empty():
+			continue
+		entries.append({
+			"id": String(w["id"]),
+			"file": wfile,
+			"path": disk_path,
+		})
+	return entries
 
 
 static func is_valid_half_life_folder(folder_path: String = "") -> bool:

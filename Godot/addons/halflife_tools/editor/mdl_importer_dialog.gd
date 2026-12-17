@@ -23,6 +23,8 @@ var _filter_opt: OptionButton
 var _import_hitboxes_cb: CheckBox
 var _hitboxes_trigger_cb: CheckBox
 var _import_attachments_cb: CheckBox
+var _import_weapons_cb: CheckBox
+var _weapons_count_label: Label
 var _status_label: Label
 var _file_dialog: EditorFileDialog
 
@@ -174,6 +176,17 @@ func _build_ui() -> void:
 	_import_attachments_cb.button_pressed = true
 	vb.add_child(_import_attachments_cb)
 
+	vb.add_child(HSeparator.new())
+
+	_import_weapons_cb = CheckBox.new()
+	_import_weapons_cb.text = "Import Player p_weapons (if Player Model)"
+	_import_weapons_cb.button_pressed = false
+	vb.add_child(_import_weapons_cb)
+
+	_weapons_count_label = Label.new()
+	_weapons_count_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_weapons_count_label)
+
 	var actions_row := HBoxContainer.new()
 	vb.add_child(actions_row)
 	var save_def_btn := Button.new()
@@ -225,6 +238,9 @@ func open_dialog() -> void:
 	_import_hitboxes_cb.button_pressed = bool(defs.get("import_hitboxes", true))
 	_hitboxes_trigger_cb.button_pressed = bool(defs.get("hitbox_colliders_as_triggers", true))
 	_import_attachments_cb.button_pressed = bool(defs.get("import_attachments", true))
+	_import_weapons_cb.button_pressed = bool(defs.get("import_player_weapons", false))
+	var sel_weapons: PackedStringArray = defs.get("selected_p_weapons", HalfLifeToolsSettings.default_p_weapon_ids())
+	_weapons_count_label.text = "Selected weapons in MDL Settings: %d (configure checkboxes via MDL Settings...)" % sel_weapons.size()
 	_status_label.text = ""
 	popup_centered()
 
@@ -244,6 +260,7 @@ func _collect_options() -> Dictionary:
 	opts["import_hitboxes"] = _import_hitboxes_cb.button_pressed
 	opts["hitbox_colliders_as_triggers"] = _hitboxes_trigger_cb.button_pressed
 	opts["import_attachments"] = _import_attachments_cb.button_pressed
+	opts["import_player_weapons"] = _import_weapons_cb.button_pressed
 	return opts
 
 
@@ -279,18 +296,11 @@ func _on_import_pressed() -> void:
 		_status_label.text = "Note: This is a companion IDSQ sequence file (*01.mdl). Select the main .mdl file instead."
 		return
 
-	var opts := MdlPlayerModelBuilder.default_options()
-	opts["scale"] = float(_scale_spin.value)
-	opts["skin_family"] = int(_skin_spin.value)
-	opts["only_default_bodypart_models"] = _only_default_bp_cb.button_pressed
-	opts["import_animations"] = _import_anims_cb.button_pressed
-	opts["zero_motion_bone_movement"] = _zero_motion_cb.button_pressed
-	opts["import_animation_events"] = _import_events_cb.button_pressed
-	opts["use_cutout_for_masked_textures"] = _use_cutout_cb.button_pressed
-	opts["texture_filter_mode"] = _filter_opt.get_selected_id()
-	opts["import_hitboxes"] = _import_hitboxes_cb.button_pressed
-	opts["hitbox_colliders_as_triggers"] = _hitboxes_trigger_cb.button_pressed
-	opts["import_attachments"] = _import_attachments_cb.button_pressed
+	var opts := _collect_options()
+	if bool(opts.get("import_player_weapons", false)):
+		var defs := HalfLifeToolsSettings.get_mdl_import_settings()
+		var sel_weapons: PackedStringArray = defs.get("selected_p_weapons", HalfLifeToolsSettings.default_p_weapon_ids())
+		opts["p_weapon_files"] = HalfLifeToolsSettings.resolve_selected_p_weapon_entries(sel_weapons, path)
 
 	var result := MdlPlayerModelBuilder.build(mdl_data, opts)
 	var root: Node3D = result.get("root", null)
@@ -307,10 +317,12 @@ func _on_import_pressed() -> void:
 	else:
 		root.queue_free()
 
-	_status_label.text = "Imported '%s': %d meshes, %d materials, %d animations.%s" % [
+	var wp_count: int = result.get("attached_weapons", []).size()
+	_status_label.text = "Imported '%s': %d meshes, %d materials, %d animations%s.%s" % [
 		mdl_data.get("model_name", "MDL"),
 		result.get("meshes", []).size(),
 		result.get("materials", []).size(),
 		result.get("clips", []).size(),
+		(", %d p_weapons" % wp_count) if wp_count > 0 else "",
 		("\nSaved: " + saved_path) if not saved_path.is_empty() else "",
 	]

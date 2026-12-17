@@ -35,6 +35,7 @@ var _light_brushes_cb: CheckBox
 var _light_brush_int_spin: SpinBox
 
 var _import_entities_cb: CheckBox
+var _include_entity_script_cb: CheckBox
 var _lights_for_ents_cb: CheckBox
 var _import_ent_mdls_cb: CheckBox
 var _import_ent_mdl_anims_cb: CheckBox
@@ -277,6 +278,11 @@ func _build_ui() -> void:
 	_import_entities_cb.button_pressed = true
 	vb.add_child(_import_entities_cb)
 
+	_include_entity_script_cb = CheckBox.new()
+	_include_entity_script_cb.text = "Include Bsp Entity script"
+	_include_entity_script_cb.button_pressed = false
+	vb.add_child(_include_entity_script_cb)
+
 	_lights_for_ents_cb = CheckBox.new()
 	_lights_for_ents_cb.text = "Create Lights for light* Entities"
 	_lights_for_ents_cb.button_pressed = false
@@ -346,6 +352,7 @@ func open_dialog() -> void:
 	_light_brushes_cb.button_pressed = bool(defs.get("create_lights_for_light_brushes", true))
 	_light_brush_int_spin.value = float(defs.get("light_brush_intensity", 1.0))
 	_import_entities_cb.button_pressed = bool(defs.get("import_entities", true))
+	_include_entity_script_cb.button_pressed = bool(defs.get("include_bsp_entity_script", false))
 	_lights_for_ents_cb.button_pressed = bool(defs.get("create_lights_for_light_entities", false))
 	_import_ent_mdls_cb.button_pressed = bool(defs.get("import_entity_models", true))
 	_import_ent_mdl_anims_cb.button_pressed = bool(defs.get("import_entity_model_animations", false))
@@ -384,6 +391,7 @@ func _collect_options() -> Dictionary:
 	opts["create_lights_for_light_brushes"] = _light_brushes_cb.button_pressed
 	opts["light_brush_intensity"] = float(_light_brush_int_spin.value)
 	opts["import_entities"] = _import_entities_cb.button_pressed
+	opts["include_bsp_entity_script"] = _include_entity_script_cb.button_pressed
 	opts["create_lights_for_light_entities"] = _lights_for_ents_cb.button_pressed
 	opts["import_entity_models"] = _import_ent_mdls_cb.button_pressed
 	opts["import_entity_model_animations"] = _import_ent_mdl_anims_cb.button_pressed
