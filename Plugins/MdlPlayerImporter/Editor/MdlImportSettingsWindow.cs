@@ -17,6 +17,8 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
         private string _defaultOutputFolder;
         private List<MdlPWeaponInfo> _availableWeapons = new List<MdlPWeaponInfo>();
         private HashSet<string> _selectedWeaponIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private List<MdlPWeaponInfo> _availableViewModels = new List<MdlPWeaponInfo>();
+        private HashSet<string> _selectedViewModelIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private Vector2 _scrollPos;
 
         [MenuItem("Half-Life Tools/MDL Import Settings", priority = 101)]
@@ -38,6 +40,8 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             _defaultOutputFolder = MdlImportSettings.DefaultModelOutputFolder;
             _availableWeapons = MdlImportSettings.GetAvailablePWeapons();
             _selectedWeaponIds = MdlImportSettings.GetSelectedPWeaponIds();
+            _availableViewModels = MdlImportSettings.GetAvailableVWeapons();
+            _selectedViewModelIds = MdlImportSettings.GetSelectedVWeaponIds();
         }
 
         private void OnGUI()
@@ -157,6 +161,55 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             if (EditorGUI.EndChangeCheck())
                 MdlImportSettings.SetSelectedPWeaponIds(_selectedWeaponIds);
 
+            EditorGUILayout.Space(10f);
+            EditorGUILayout.LabelField("Viewmodel Weapons (v_weapons / First-Person)", EditorStyles.boldLabel);
+
+            EditorGUI.BeginChangeCheck();
+            _options.importViewModelWeapons = EditorGUILayout.ToggleLeft(
+                "Import Player v_weapons (adjusted to player eye/view origin)",
+                _options.importViewModelWeapons);
+            if (EditorGUI.EndChangeCheck())
+                MdlImportSettings.SaveDefaultOptions(_options);
+
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Select All"))
+            {
+                for (int i = 0; i < _availableViewModels.Count; i++)
+                    _selectedViewModelIds.Add(_availableViewModels[i].Id);
+                MdlImportSettings.SetSelectedVWeaponIds(_selectedViewModelIds);
+            }
+            if (GUILayout.Button("Select None"))
+            {
+                _selectedViewModelIds.Clear();
+                MdlImportSettings.SetSelectedVWeaponIds(_selectedViewModelIds);
+            }
+            if (GUILayout.Button("Refresh Mod Viewmodels"))
+            {
+                _availableViewModels = MdlImportSettings.GetAvailableVWeapons();
+            }
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.LabelField("Select v_weapons to Import (ordered by game slot):", EditorStyles.miniBoldLabel);
+
+            EditorGUI.BeginChangeCheck();
+            int vHalf = (_availableViewModels.Count + 1) / 2;
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.BeginVertical();
+            for (int i = 0; i < vHalf && i < _availableViewModels.Count; i++)
+                DrawWeaponCheckbox(_availableViewModels[i], _selectedViewModelIds);
+            EditorGUILayout.EndVertical();
+
+            EditorGUILayout.BeginVertical();
+            for (int i = vHalf; i < _availableViewModels.Count; i++)
+                DrawWeaponCheckbox(_availableViewModels[i], _selectedViewModelIds);
+            EditorGUILayout.EndVertical();
+            EditorGUILayout.EndHorizontal();
+
+            if (EditorGUI.EndChangeCheck())
+                MdlImportSettings.SetSelectedVWeaponIds(_selectedViewModelIds);
+
             EditorGUILayout.Space(12f);
             if (GUILayout.Button("Reset MDL Settings to Defaults", GUILayout.Height(26f)))
             {
@@ -169,14 +222,19 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
         private void DrawWeaponCheckbox(MdlPWeaponInfo w)
         {
-            bool wasChecked = _selectedWeaponIds.Contains(w.Id);
+            DrawWeaponCheckbox(w, _selectedWeaponIds);
+        }
+
+        private static void DrawWeaponCheckbox(MdlPWeaponInfo w, HashSet<string> selectedSet)
+        {
+            bool wasChecked = selectedSet.Contains(w.Id);
             bool nowChecked = EditorGUILayout.ToggleLeft(w.Label, wasChecked);
             if (nowChecked != wasChecked)
             {
                 if (nowChecked)
-                    _selectedWeaponIds.Add(w.Id);
+                    selectedSet.Add(w.Id);
                 else
-                    _selectedWeaponIds.Remove(w.Id);
+                    selectedSet.Remove(w.Id);
             }
         }
     }

@@ -51,8 +51,11 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 }
 
                 MdlImportOptions buildOptions = options != null ? options.Clone() : MdlImportSettings.LoadDefaultOptions();
+                string fullMdlPath = Path.GetFullPath(ctx.assetPath);
                 if (buildOptions.importPlayerWeapons)
-                    buildOptions.pWeaponFiles = MdlImportSettings.ResolveSelectedPWeaponEntries(Path.GetFullPath(ctx.assetPath));
+                    buildOptions.pWeaponFiles = MdlImportSettings.ResolveSelectedPWeaponEntries(fullMdlPath);
+                if (buildOptions.importViewModelWeapons)
+                    buildOptions.vWeaponFiles = MdlImportSettings.ResolveSelectedVWeaponEntries(fullMdlPath);
 
                 MdlBuildResult build = MdlPlayerModelBuilder.Build(mdlData, buildOptions, AnimationUtility.SetAnimationEvents);
 

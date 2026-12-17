@@ -32,6 +32,15 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
         [SerializeField] private bool _includeAnimations = true;
         [SerializeField] private bool _generateHitBoxes = false;
         [SerializeField] private bool _importPlayerWeapons = false;
+        [SerializeField] private bool _importViewModelWeapons = false;
+
+        [SerializeField] private bool _createViewModelCamera = true;
+        [SerializeField] private string _cameraName = "ViewModelCamera";
+        [SerializeField] private float _cameraEyeYOffset = GoldSrcCoordinates.PlayerStandingViewOffsetUnits * GoldSrcCoordinates.DefaultScale;
+        [SerializeField] private float _cameraFieldOfView = 74f;
+        [SerializeField] private float _cameraNearClip = 0.01f;
+        [SerializeField] private bool _parentViewModelsToCamera = true;
+        [SerializeField] private bool _attachSkinSwapperOnRoot = false;
 
         private Vector2 _scrollPos;
         private string _lastStatus;
@@ -41,7 +50,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
         public static void ShowWindow()
         {
             var window = GetWindow<MdlPlayerSetupWindow>("Player Setup");
-            window.minSize = new Vector2(430f, 380f);
+            window.minSize = new Vector2(440f, 520f);
             window.Show();
         }
 
@@ -52,6 +61,8 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             _includeAnimations = defs.importAnimations;
             _generateHitBoxes = defs.importHitBoxes;
             _importPlayerWeapons = defs.importPlayerWeapons;
+            _importViewModelWeapons = defs.importViewModelWeapons;
+            _cameraEyeYOffset = GoldSrcCoordinates.GetPlayerEyeLocalPosition(defs.scale).y;
 
             if (_playerModelPrefab == null && Selection.activeObject is GameObject selectedGo)
             {
@@ -71,7 +82,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             EditorGUILayout.HelpBox(
                 "Sets up a Player into the active scene with hierarchy:\n" +
                 "  Root > PlayerModel (Y = 1 to match player foot)\n" +
-                "No scripts are created or attached.",
+                "Optionally creates a first-person Camera for v_weapons at player eye height.",
                 MessageType.Info);
 
             EditorGUILayout.Space(6f);
@@ -123,6 +134,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 _includeAnimations = EditorGUILayout.ToggleLeft("Include Animations", _includeAnimations);
                 _generateHitBoxes = EditorGUILayout.ToggleLeft("Generate Hitboxes", _generateHitBoxes);
                 _importPlayerWeapons = EditorGUILayout.ToggleLeft("Import Player p_weapons", _importPlayerWeapons);
+                _importViewModelWeapons = EditorGUILayout.ToggleLeft("Import Viewmodel v_weapons", _importViewModelWeapons);
 
                 EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField("Uses defaults from MDL Import Settings", EditorStyles.miniLabel);
@@ -146,6 +158,34 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             _spawnPosition = EditorGUILayout.Vector3Field("Spawn Position", _spawnPosition);
             if (GUILayout.Button("Scene Pivot", GUILayout.Width(86f)) && SceneView.lastActiveSceneView != null)
                 _spawnPosition = SceneView.lastActiveSceneView.pivot;
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("Viewmodel Camera (v_weapons)", EditorStyles.boldLabel);
+            _createViewModelCamera = EditorGUILayout.ToggleLeft("Create Camera for v_weapons", _createViewModelCamera);
+            if (_createViewModelCamera)
+            {
+                EditorGUI.indentLevel++;
+                _cameraName = EditorGUILayout.TextField("Camera Name", _cameraName);
+
+                EditorGUILayout.BeginHorizontal();
+                _cameraEyeYOffset = EditorGUILayout.FloatField("Eye Y Offset (vs PlayerModel)", _cameraEyeYOffset);
+                if (GUILayout.Button("Eye (0.7112)", GUILayout.Width(96f)))
+                    _cameraEyeYOffset = GoldSrcCoordinates.GetPlayerEyeLocalPosition().y;
+                EditorGUILayout.EndHorizontal();
+
+                _cameraFieldOfView = EditorGUILayout.Slider("Field of View", _cameraFieldOfView, 40f, 120f);
+                _cameraNearClip = EditorGUILayout.FloatField("Near Clip Plane", _cameraNearClip);
+                _parentViewModelsToCamera = EditorGUILayout.ToggleLeft("Parent ViewModels under Camera (if present)", _parentViewModelsToCamera);
+                EditorGUI.indentLevel--;
+            }
+
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("Skin Swapper (Optional)", EditorStyles.boldLabel);
+            EditorGUILayout.BeginHorizontal();
+            _attachSkinSwapperOnRoot = EditorGUILayout.ToggleLeft("Attach MdlPlayerSkinSwapper on Root", _attachSkinSwapperOnRoot);
+            if (GUILayout.Button("Skin Swapper...", GUILayout.Width(115f)))
+                MdlSkinSwapperWindow.ShowWindow();
             EditorGUILayout.EndHorizontal();
 
             EditorGUILayout.Space(12f);
@@ -220,8 +260,11 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 options.importAnimations = _includeAnimations;
                 options.importHitBoxes = _generateHitBoxes;
                 options.importPlayerWeapons = _importPlayerWeapons;
+                options.importViewModelWeapons = _importViewModelWeapons;
                 if (options.importPlayerWeapons)
                     options.pWeaponFiles = MdlImportSettings.ResolveSelectedPWeaponEntries(_mdlFilePath);
+                if (options.importViewModelWeapons)
+                    options.vWeaponFiles = MdlImportSettings.ResolveSelectedVWeaponEntries(_mdlFilePath);
 
                 sourceModel = MdlModelImporterWindow.ImportMdlToPrefabAsset(
                     _mdlFilePath,
@@ -269,11 +312,50 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             modelInstance.transform.localRotation = Quaternion.identity;
             modelInstance.transform.localScale = Vector3.one;
 
+            string cameraSummary = string.Empty;
+            if (_createViewModelCamera)
+            {
+                string cleanCamName = string.IsNullOrWhiteSpace(_cameraName) ? "ViewModelCamera" : _cameraName.Trim();
+                var camObj = new GameObject(cleanCamName);
+                camObj.transform.SetParent(rootObj.transform, false);
+                camObj.transform.localPosition = new Vector3(0f, _playerModelYOffset + _cameraEyeYOffset, 0f);
+                camObj.transform.localRotation = Quaternion.identity;
+                camObj.transform.localScale = Vector3.one;
+
+                var cam = camObj.AddComponent<Camera>();
+                cam.fieldOfView = Mathf.Clamp(_cameraFieldOfView, 1f, 179f);
+                cam.nearClipPlane = Mathf.Max(0.001f, _cameraNearClip);
+
+                if (_parentViewModelsToCamera)
+                {
+                    Transform viewModels = modelInstance.transform.Find("ViewModels");
+                    if (viewModels != null)
+                    {
+                        if (PrefabUtility.IsPartOfPrefabInstance(modelInstance))
+                        {
+                            PrefabUtility.UnpackPrefabInstance(
+                                modelInstance,
+                                PrefabUnpackMode.OutermostRoot,
+                                InteractionMode.AutomatedAction);
+                        }
+                        viewModels.SetParent(camObj.transform, true);
+                    }
+                }
+
+                cameraSummary = $" + '{cleanCamName}' (Y={_playerModelYOffset + _cameraEyeYOffset:0.####}, near={cam.nearClipPlane:0.###})";
+            }
+
+            if (_attachSkinSwapperOnRoot)
+            {
+                var swapper = rootObj.AddComponent<MdlPlayerSkinSwapper>();
+                swapper.PlayerModelRoot = modelInstance.transform;
+            }
+
             Undo.RegisterCreatedObjectUndo(rootObj, $"Setup {cleanRootName}");
             Selection.activeGameObject = rootObj;
             EditorGUIUtility.PingObject(rootObj);
 
-            _lastStatus = $"Created '{cleanRootName} > {cleanModelName}' in scene at {_spawnPosition} (PlayerModel local Y = {_playerModelYOffset:0.###}).";
+            _lastStatus = $"Created '{cleanRootName} > {cleanModelName}' in scene at {_spawnPosition} (PlayerModel local Y = {_playerModelYOffset:0.###}){cameraSummary}.";
             _lastStatusType = MessageType.Info;
         }
     }

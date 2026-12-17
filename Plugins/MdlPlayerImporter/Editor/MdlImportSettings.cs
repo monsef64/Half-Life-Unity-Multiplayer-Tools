@@ -45,6 +45,8 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
         public const string PrefImportAttachments = "HalfLifeTools.Mdl.ImportAttachments";
         public const string PrefImportPlayerWeapons = "HalfLifeTools.Mdl.ImportPlayerWeapons";
         public const string PrefSelectedPWeapons = "HalfLifeTools.Mdl.SelectedPWeapons";
+        public const string PrefImportViewModelWeapons = "HalfLifeTools.Mdl.ImportViewModelWeapons";
+        public const string PrefSelectedVWeapons = "HalfLifeTools.Mdl.SelectedVWeapons";
 
         /// <summary>
         /// Standard Half-Life 1 p_*.mdl weapons in canonical game slot/weapon order.
@@ -67,6 +69,28 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             new MdlPWeaponInfo("p_squeak", "5. Snark (p_squeak.mdl)", "p_squeak.mdl"),
         };
 
+        /// <summary>
+        /// Standard Half-Life 1 v_*.mdl viewmodel weapons in canonical game slot/weapon order.
+        /// </summary>
+        public static readonly MdlPWeaponInfo[] StandardVWeapons =
+        {
+            new MdlPWeaponInfo("v_crowbar", "1. Crowbar (v_crowbar.mdl)", "v_crowbar.mdl"),
+            new MdlPWeaponInfo("v_9mmhandgun", "2. 9mm Handgun / Glock (v_9mmhandgun.mdl)", "v_9mmhandgun.mdl"),
+            new MdlPWeaponInfo("v_357", "2. .357 Magnum (v_357.mdl)", "v_357.mdl"),
+            new MdlPWeaponInfo("v_9mmar", "3. MP5 / 9mm AR (v_9mmAR.mdl)", "v_9mmAR.mdl"),
+            new MdlPWeaponInfo("v_shotgun", "3. Shotgun (v_shotgun.mdl)", "v_shotgun.mdl"),
+            new MdlPWeaponInfo("v_crossbow", "3. Crossbow (v_crossbow.mdl)", "v_crossbow.mdl"),
+            new MdlPWeaponInfo("v_rpg", "4. RPG (v_rpg.mdl)", "v_rpg.mdl"),
+            new MdlPWeaponInfo("v_gauss", "4. Gauss / Tau Cannon (v_gauss.mdl)", "v_gauss.mdl"),
+            new MdlPWeaponInfo("v_egon", "4. Egon / Gluon Gun (v_egon.mdl)", "v_egon.mdl"),
+            new MdlPWeaponInfo("v_hgun", "4. Hornet Gun (v_hgun.mdl)", "v_hgun.mdl"),
+            new MdlPWeaponInfo("v_grenade", "5. Hand Grenade (v_grenade.mdl)", "v_grenade.mdl"),
+            new MdlPWeaponInfo("v_satchel", "5. Satchel Charge (v_satchel.mdl)", "v_satchel.mdl"),
+            new MdlPWeaponInfo("v_satchel_radio", "5. Satchel Radio (v_satchel_radio.mdl)", "v_satchel_radio.mdl"),
+            new MdlPWeaponInfo("v_tripmine", "5. Tripmine (v_tripmine.mdl)", "v_tripmine.mdl"),
+            new MdlPWeaponInfo("v_squeak", "5. Snark (v_squeak.mdl)", "v_squeak.mdl"),
+        };
+
         public static string DefaultModelOutputFolder
         {
             get
@@ -85,12 +109,30 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             return ids;
         }
 
+        public static List<string> GetDefaultVWeaponIds()
+        {
+            var ids = new List<string>(StandardVWeapons.Length);
+            for (int i = 0; i < StandardVWeapons.Length; i++)
+                ids.Add(StandardVWeapons[i].Id);
+            return ids;
+        }
+
         public static HashSet<string> GetSelectedPWeaponIds()
         {
-            if (!EditorPrefs.HasKey(PrefSelectedPWeapons))
-                return new HashSet<string>(GetDefaultPWeaponIds(), StringComparer.OrdinalIgnoreCase);
+            return GetSelectedWeaponIds(PrefSelectedPWeapons, GetDefaultPWeaponIds);
+        }
 
-            string raw = EditorPrefs.GetString(PrefSelectedPWeapons, string.Empty);
+        public static HashSet<string> GetSelectedVWeaponIds()
+        {
+            return GetSelectedWeaponIds(PrefSelectedVWeapons, GetDefaultVWeaponIds);
+        }
+
+        private static HashSet<string> GetSelectedWeaponIds(string prefKey, Func<List<string>> defaultsProvider)
+        {
+            if (!EditorPrefs.HasKey(prefKey))
+                return new HashSet<string>(defaultsProvider(), StringComparer.OrdinalIgnoreCase);
+
+            string raw = EditorPrefs.GetString(prefKey, string.Empty);
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!string.IsNullOrWhiteSpace(raw))
             {
@@ -107,9 +149,19 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
         public static void SetSelectedPWeaponIds(IEnumerable<string> weaponIds)
         {
+            SetSelectedWeaponIds(PrefSelectedPWeapons, weaponIds);
+        }
+
+        public static void SetSelectedVWeaponIds(IEnumerable<string> weaponIds)
+        {
+            SetSelectedWeaponIds(PrefSelectedVWeapons, weaponIds);
+        }
+
+        private static void SetSelectedWeaponIds(string prefKey, IEnumerable<string> weaponIds)
+        {
             if (weaponIds == null)
             {
-                EditorPrefs.SetString(PrefSelectedPWeapons, string.Empty);
+                EditorPrefs.SetString(prefKey, string.Empty);
                 return;
             }
 
@@ -124,7 +176,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                     clean.Add(trimmed);
             }
 
-            EditorPrefs.SetString(PrefSelectedPWeapons, string.Join(",", clean));
+            EditorPrefs.SetString(prefKey, string.Join(",", clean));
         }
 
         public static MdlImportOptions LoadDefaultOptions()
@@ -145,6 +197,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 hitBoxCollidersAsTriggers = EditorPrefs.GetBool(PrefHitBoxesAsTriggers, defaults.hitBoxCollidersAsTriggers),
                 importAttachments = EditorPrefs.GetBool(PrefImportAttachments, defaults.importAttachments),
                 importPlayerWeapons = EditorPrefs.GetBool(PrefImportPlayerWeapons, defaults.importPlayerWeapons),
+                importViewModelWeapons = EditorPrefs.GetBool(PrefImportViewModelWeapons, defaults.importViewModelWeapons),
             };
         }
 
@@ -166,24 +219,36 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             EditorPrefs.SetBool(PrefHitBoxesAsTriggers, options.hitBoxCollidersAsTriggers);
             EditorPrefs.SetBool(PrefImportAttachments, options.importAttachments);
             EditorPrefs.SetBool(PrefImportPlayerWeapons, options.importPlayerWeapons);
+            EditorPrefs.SetBool(PrefImportViewModelWeapons, options.importViewModelWeapons);
         }
 
         public static void ResetToDefaults()
         {
             SaveDefaultOptions(new MdlImportOptions());
             SetSelectedPWeaponIds(GetDefaultPWeaponIds());
+            SetSelectedVWeaponIds(GetDefaultVWeaponIds());
             DefaultModelOutputFolder = "Assets/HalfLifeModels";
         }
 
         public static List<MdlPWeaponInfo> GetAvailablePWeapons()
         {
-            var result = new List<MdlPWeaponInfo>(StandardPWeapons.Length);
+            return GetAvailableWeapons(StandardPWeapons, "p_");
+        }
+
+        public static List<MdlPWeaponInfo> GetAvailableVWeapons()
+        {
+            return GetAvailableWeapons(StandardVWeapons, "v_");
+        }
+
+        private static List<MdlPWeaponInfo> GetAvailableWeapons(MdlPWeaponInfo[] standardWeapons, string prefix)
+        {
+            var result = new List<MdlPWeaponInfo>(standardWeapons.Length);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            for (int i = 0; i < StandardPWeapons.Length; i++)
+            for (int i = 0; i < standardWeapons.Length; i++)
             {
-                seen.Add(StandardPWeapons[i].Id);
-                result.Add(StandardPWeapons[i]);
+                seen.Add(standardWeapons[i].Id);
+                result.Add(standardWeapons[i]);
             }
 
             var extras = new List<MdlPWeaponInfo>();
@@ -198,7 +263,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 for (int f = 0; f < files.Length; f++)
                 {
                     string fileName = Path.GetFileName(files[f]);
-                    if (!fileName.StartsWith("p_", StringComparison.OrdinalIgnoreCase))
+                    if (!fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     string baseId = Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant();
@@ -219,12 +284,23 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
 
         public static List<MdlWeaponFileEntry> ResolveSelectedPWeaponEntries(string playerMdlPath = null)
         {
-            HashSet<string> selected = GetSelectedPWeaponIds();
+            return ResolveSelectedWeaponEntries(GetSelectedPWeaponIds(), GetAvailablePWeapons(), playerMdlPath);
+        }
+
+        public static List<MdlWeaponFileEntry> ResolveSelectedVWeaponEntries(string playerMdlPath = null)
+        {
+            return ResolveSelectedWeaponEntries(GetSelectedVWeaponIds(), GetAvailableVWeapons(), playerMdlPath);
+        }
+
+        private static List<MdlWeaponFileEntry> ResolveSelectedWeaponEntries(
+            HashSet<string> selected,
+            List<MdlPWeaponInfo> available,
+            string playerMdlPath)
+        {
             var entries = new List<MdlWeaponFileEntry>();
             if (selected.Count == 0)
                 return entries;
 
-            List<MdlPWeaponInfo> available = GetAvailablePWeapons();
             for (int i = 0; i < available.Count; i++)
             {
                 MdlPWeaponInfo w = available[i];

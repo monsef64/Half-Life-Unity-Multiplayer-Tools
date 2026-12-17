@@ -20,8 +20,10 @@ A standalone Unity plugin for importing GoldSrc (Half-Life 1 / Counter-Strike 1.
   - Hitboxes imported as bone-attached `BoxCollider`s (trigger by default).
   - Attachment points imported as child `Transform`s on their target bones.
   - **Optional Player `p_weapons` Attachment** *(off by default)*: Imports selected `p_*.mdl` world weapon models in Half-Life game slot order (`p_crowbar`, `p_9mmhandgun`, `p_357`, `p_9mmAR`, `p_shotgun`, `p_crossbow`, `p_rpg`, `p_gauss`, `p_egon`, `p_hgun`, `p_grenade`, `p_satchel`, `p_tripmine`, `p_squeak`, plus mod weapons), aligning them via GoldSrc `StudioMergeBones` bone matching onto `Bip01 R Hand/Weapons` with only the first weapon active initially.
-- **MDL Import Settings Window (`Half-Life Tools > MDL Import Settings`)**: Configure persistent default `.mdl` import options and select which `p_weapons` to import via per-weapon checkboxes.
-- **Player Setup Window (`Half-Life Tools > Player Setup`)**: Sets up a Player into the active scene as `Root > PlayerModel` (`localPosition.y = 1` to align feet to `Root`) from an existing prefab or `.mdl` file, without creating or attaching any scripts.
+  - **Optional Viewmodel `v_weapons` Attachment** *(off by default)*: Imports selected `v_*.mdl` first-person viewmodels positioned at the player's eye/view origin (`VEC_VIEW = 28`, `view->origin[2] -= 1`), posed to `idle` and ready for first-person rendering.
+- **MDL Import Settings Window (`Half-Life Tools > MDL Import Settings`)**: Configure persistent default `.mdl` import options and select which `p_weapons` and `v_weapons` to import via per-weapon checkboxes.
+- **Player Setup Window (`Half-Life Tools > Player Setup`)**: Sets up a Player into the active scene as `Root > PlayerModel` (`localPosition.y = 1` to align feet to `Root`) from an existing prefab or `.mdl` file, creates a **First-Person Camera for `v_weapons`** at player eye height (`nearClipPlane = 0.01`) with optional `ViewModels` parenting, and optionally attaches `MdlPlayerSkinSwapper` on `Root`.
+- **Player Skin Swapper (`MdlPlayerSkinSwapper` + `Half-Life Tools > Skin Swapper`)**: Runtime component (attachable on `Root` or `PlayerModel`) and Editor tool that swaps character skins/models across imported player prefabs by rebinding `SkinnedMeshRenderer` bones by name to the active `Armature` without breaking bones, animations, hitboxes, or attached weapons.
 
 ## Installation
 

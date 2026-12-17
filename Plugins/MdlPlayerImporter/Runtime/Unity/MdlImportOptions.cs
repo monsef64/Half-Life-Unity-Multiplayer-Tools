@@ -83,6 +83,13 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         [NonSerialized]
         public List<MdlWeaponFileEntry> pWeaponFiles;
 
+        [Header("Viewmodel Weapons (v_weapons)")]
+        [Tooltip("When importing a player model, also imports selected v_*.mdl first-person viewmodel weapons positioned at the player's eye/view origin (off by default).")]
+        public bool importViewModelWeapons = false;
+
+        [NonSerialized]
+        public List<MdlWeaponFileEntry> vWeaponFiles;
+
         public MdlImportOptions Clone()
         {
             var copy = (MdlImportOptions)MemberwiseClone();
@@ -94,6 +101,16 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                     var e = pWeaponFiles[i];
                     if (e != null)
                         copy.pWeaponFiles.Add(new MdlWeaponFileEntry(e.weaponId, e.filePath));
+                }
+            }
+            if (vWeaponFiles != null)
+            {
+                copy.vWeaponFiles = new List<MdlWeaponFileEntry>(vWeaponFiles.Count);
+                for (int i = 0; i < vWeaponFiles.Count; i++)
+                {
+                    var e = vWeaponFiles[i];
+                    if (e != null)
+                        copy.vWeaponFiles.Add(new MdlWeaponFileEntry(e.weaponId, e.filePath));
                 }
             }
             return copy;
