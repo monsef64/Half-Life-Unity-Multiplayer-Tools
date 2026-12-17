@@ -11,6 +11,24 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         /// <summary>Default GoldSrc scale: 1 inch = 0.0254 meters.</summary>
         public const float DefaultScale = 0.0254f;
 
+        /// <summary>GoldSrc standing eye height above player origin (VEC_VIEW = 28 inches).</summary>
+        public const float PlayerStandingViewOffsetUnits = 28f;
+
+        /// <summary>GoldSrc viewmodel vertical offset from eye origin (view.cpp: view->origin[2] -= 1).</summary>
+        public const float PlayerViewModelVerticalOffsetUnits = -1f;
+
+        public static Vector3 GetPlayerEyeLocalPosition(float scale = DefaultScale)
+        {
+            float s = scale > 0f ? scale : DefaultScale;
+            return new Vector3(0f, PlayerStandingViewOffsetUnits * s, 0f);
+        }
+
+        public static Vector3 GetViewModelLocalPosition(float scale = DefaultScale)
+        {
+            float s = scale > 0f ? scale : DefaultScale;
+            return new Vector3(0f, (PlayerStandingViewOffsetUnits + PlayerViewModelVerticalOffsetUnits) * s, 0f);
+        }
+
         public static Vector3 PositionToUnity(float gx, float gy, float gz, float scale = DefaultScale)
         {
             return new Vector3(-gy * scale, gz * scale, gx * scale);

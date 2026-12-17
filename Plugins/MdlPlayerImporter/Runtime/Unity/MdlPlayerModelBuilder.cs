@@ -16,6 +16,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         public List<Mesh> Meshes { get; set; }
         public List<AnimationClip> Clips { get; set; }
         public List<GameObject> AttachedWeapons { get; set; }
+        public List<GameObject> AttachedViewModels { get; set; }
     }
 
     /// <summary>
@@ -51,6 +52,9 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                 ? MdlAnimationBuilder.BuildAnimations(root, armature, data, bones, options, setClipEvents, out genericAvatar)
                 : new List<AnimationClip>(0);
 
+            if (CleanObjectName(data.ModelName, string.Empty).StartsWith("v_", StringComparison.OrdinalIgnoreCase))
+                ApplyIdleSequencePose(data, bones, scale);
+
             if (options.importAttachments)
                 BuildAttachments(root, data, bones, scale);
 
@@ -65,12 +69,18 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                 Materials = materials,
                 Meshes = meshes,
                 Clips = clips,
-                AttachedWeapons = new List<GameObject>()
+                AttachedWeapons = new List<GameObject>(),
+                AttachedViewModels = new List<GameObject>()
             };
 
             if (options.importPlayerWeapons && options.pWeaponFiles != null && options.pWeaponFiles.Count > 0)
             {
                 AttachPlayerWeapons(root, data, bones, options, scale, result, setClipEvents);
+            }
+
+            if (options.importViewModelWeapons && options.vWeaponFiles != null && options.vWeaponFiles.Count > 0)
+            {
+                AttachViewModelWeapons(root, data, options, scale, result, setClipEvents);
             }
 
             return result;
@@ -786,6 +796,210 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             }
 
             return -1;
+        }
+
+        #endregion
+
+        #region Player v_weapons (Viewmodels) Attachment
+
+        private static void AttachViewModelWeapons(
+            GameObject playerRoot,
+            MdlData playerData,
+            MdlImportOptions options,
+            float scale,
+            MdlBuildResult playerResult,
+            Action<AnimationClip, AnimationEvent[]> setClipEvents)
+        {
+            if (playerRoot == null)
+                return;
+
+            string playerModelFile = CleanObjectName(playerData.ModelName, string.Empty);
+            if (playerModelFile.StartsWith("p_", StringComparison.OrdinalIgnoreCase) ||
+                playerModelFile.StartsWith("v_", StringComparison.OrdinalIgnoreCase) ||
+                playerModelFile.StartsWith("w_", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            Transform viewModelsContainer = null;
+            var usedViewModelNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parser = new MdlV10Parser();
+
+            for (int i = 0; i < options.vWeaponFiles.Count; i++)
+            {
+                MdlWeaponFileEntry entry = options.vWeaponFiles[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.filePath) || !File.Exists(entry.filePath))
+                    continue;
+
+                MdlData vData;
+                try
+                {
+                    vData = parser.Parse(entry.filePath);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (vData == null || vData.IsSequenceGroupFile)
+                    continue;
+
+                if (viewModelsContainer == null)
+                {
+                    var containerObj = new GameObject("ViewModels");
+                    containerObj.transform.SetParent(playerRoot.transform, false);
+                    containerObj.transform.localPosition = ResolvePlayerViewModelLocalPosition(playerData, scale);
+                    containerObj.transform.localRotation = Quaternion.identity;
+                    containerObj.transform.localScale = Vector3.one;
+                    viewModelsContainer = containerObj.transform;
+                }
+
+                string rawWeaponName = !string.IsNullOrWhiteSpace(entry.weaponId)
+                    ? entry.weaponId
+                    : Path.GetFileNameWithoutExtension(entry.filePath);
+                string weaponObjName = MakeUniqueName(CleanObjectName(rawWeaponName, $"v_weapon_{i}"), usedViewModelNames);
+
+                var vRoot = new GameObject(weaponObjName);
+                vRoot.transform.SetParent(viewModelsContainer, false);
+                vRoot.transform.localPosition = Vector3.zero;
+                vRoot.transform.localRotation = Quaternion.identity;
+                vRoot.transform.localScale = Vector3.one;
+
+                Transform[] vBones = BuildBoneHierarchy(vRoot, vData, scale, out Transform vArmature);
+                ApplyReferencePoseYaw(vData, vBones);
+
+                MdlImportOptions vOpts = options.Clone();
+                vOpts.skinFamily = 0;
+                vOpts.importHitBoxes = false;
+                vOpts.importPlayerWeapons = false;
+                vOpts.importViewModelWeapons = false;
+                vOpts.pWeaponFiles = null;
+                vOpts.vWeaponFiles = null;
+                vOpts.zeroMotionBoneMovement = false;
+
+                var vTextures = MdlMaterialFactory.BuildTextures(vData.Textures, vOpts);
+                var vMaterials = MdlMaterialFactory.BuildMaterials(vTextures, vData.Textures, vOpts);
+                var vMeshes = BuildBodyPartMeshes(vRoot, vData, vBones, vMaterials, vOpts, scale);
+
+                for (int m = 0; m < vMeshes.Count; m++)
+                {
+                    if (vMeshes[m] != null && !vMeshes[m].name.StartsWith(weaponObjName + "_", StringComparison.OrdinalIgnoreCase))
+                        vMeshes[m].name = $"{weaponObjName}_{vMeshes[m].name}";
+                }
+
+                if (vOpts.importAttachments)
+                    BuildAttachments(vRoot, vData, vBones, scale);
+
+                if (vOpts.importAnimations)
+                {
+                    var vClips = MdlAnimationBuilder.BuildAnimations(
+                        vRoot,
+                        vArmature,
+                        vData,
+                        vBones,
+                        vOpts,
+                        setClipEvents,
+                        null,
+                        out Avatar vAvatar);
+
+                    for (int c = 0; c < vClips.Count; c++)
+                    {
+                        if (vClips[c] != null)
+                        {
+                            vClips[c].name = $"{weaponObjName}_{vClips[c].name}";
+                            playerResult.Clips.Add(vClips[c]);
+                        }
+                    }
+
+                    if (vAvatar != null)
+                    {
+                        if (Application.isPlaying)
+                            UnityEngine.Object.Destroy(vAvatar);
+                        else
+                            UnityEngine.Object.DestroyImmediate(vAvatar);
+                    }
+                }
+
+                // Pose bones to idle frame 0 so the viewmodel sits in its first-person pose in Edit Mode too.
+                ApplyIdleSequencePose(vData, vBones, scale);
+
+                // Like the normal game, keep only the first viewmodel active initially.
+                vRoot.SetActive(playerResult.AttachedViewModels.Count == 0);
+                playerResult.AttachedViewModels.Add(vRoot);
+
+                if (vTextures != null) playerResult.Textures.AddRange(vTextures);
+                if (vMaterials != null) playerResult.Materials.AddRange(vMaterials);
+                if (vMeshes != null) playerResult.Meshes.AddRange(vMeshes);
+            }
+        }
+
+        private static Vector3 ResolvePlayerViewModelLocalPosition(MdlData playerData, float scale)
+        {
+            if (playerData != null && playerData.Header != null)
+            {
+                float eyeZ = playerData.Header.EyePosition.Z;
+                // Only use header EyePosition if it actually specifies a standing view height (some HL1 player MDLs leave it 0).
+                if (eyeZ > 1f)
+                {
+                    Vector3 eyeUnity = GoldSrcCoordinates.PositionToUnity(
+                        playerData.Header.EyePosition.X,
+                        playerData.Header.EyePosition.Y,
+                        eyeZ + GoldSrcCoordinates.PlayerViewModelVerticalOffsetUnits,
+                        scale);
+                    return eyeUnity;
+                }
+            }
+
+            return GoldSrcCoordinates.GetViewModelLocalPosition(scale);
+        }
+
+        private static void ApplyIdleSequencePose(MdlData data, Transform[] bones, float scale)
+        {
+            if (data == null || bones == null || bones.Length == 0 || data.Sequences == null || data.Sequences.Length == 0)
+                return;
+
+            MdlParsedSequence idleSeq = null;
+            for (int s = 0; s < data.Sequences.Length; s++)
+            {
+                var seq = data.Sequences[s];
+                if (seq.BoneFrames == null || seq.BoneFrames.Length == 0 || seq.NumFrames <= 0)
+                    continue;
+
+                if (idleSeq == null)
+                    idleSeq = seq;
+
+                if (!string.IsNullOrEmpty(seq.Name) &&
+                    (seq.Name.Equals("idle", StringComparison.OrdinalIgnoreCase) ||
+                     seq.Name.Equals("idle1", StringComparison.OrdinalIgnoreCase)))
+                {
+                    idleSeq = seq;
+                    break;
+                }
+            }
+
+            if (idleSeq == null)
+                return;
+
+            var frame0 = idleSeq.BoneFrames[0];
+            int count = Math.Min(bones.Length, Math.Min(data.Bones.Length, frame0.Length));
+            for (int b = 0; b < count; b++)
+            {
+                if (bones[b] == null)
+                    continue;
+
+                var bone = data.Bones[b];
+                var frame = frame0[b];
+
+                float gx = bone.Value[0] + frame.Position.X * bone.Scale[0];
+                float gy = bone.Value[1] + frame.Position.Y * bone.Scale[1];
+                float gz = bone.Value[2] + frame.Position.Z * bone.Scale[2];
+                bones[b].localPosition = GoldSrcCoordinates.PositionToUnity(gx, gy, gz, scale);
+
+                float rx = bone.Value[3] + frame.Rotation.X * bone.Scale[3];
+                float ry = bone.Value[4] + frame.Rotation.Y * bone.Scale[4];
+                float rz = bone.Value[5] + frame.Rotation.Z * bone.Scale[5];
+                bones[b].localRotation = GoldSrcCoordinates.RotationToUnity(rx, ry, rz);
+            }
         }
 
         #endregion

@@ -20,6 +20,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
         [SerializeField] private bool _includeAnimations = true;
         [SerializeField] private bool _generateHitBoxes = false;
         [SerializeField] private bool _importPlayerWeapons = false;
+        [SerializeField] private bool _importViewModelWeapons = false;
         [SerializeField] private bool _spawnInScene = true;
 
         [SerializeField] private bool _showAdvanced = false;
@@ -42,6 +43,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             _includeAnimations = defs.importAnimations;
             _generateHitBoxes = defs.importHitBoxes;
             _importPlayerWeapons = defs.importPlayerWeapons;
+            _importViewModelWeapons = defs.importViewModelWeapons;
             _advancedOptions = defs;
         }
 
@@ -113,6 +115,16 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                     MdlImportSettingsWindow.ShowWindow();
                 EditorGUILayout.EndHorizontal();
             }
+            _importViewModelWeapons = EditorGUILayout.ToggleLeft("Import Viewmodel v_weapons (adjusted to player eye)", _importViewModelWeapons);
+            if (_importViewModelWeapons)
+            {
+                int selectedVCount = MdlImportSettings.GetSelectedVWeaponIds().Count;
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField($"Selected v_weapons: {selectedVCount} (in game slot order)", EditorStyles.miniLabel);
+                if (GUILayout.Button("Select Viewmodels...", GUILayout.Width(140f)))
+                    MdlImportSettingsWindow.ShowWindow();
+                EditorGUILayout.EndHorizontal();
+            }
             _spawnInScene = EditorGUILayout.ToggleLeft("Spawn Prefab Into Active Scene", _spawnInScene);
 
             EditorGUILayout.BeginHorizontal();
@@ -122,6 +134,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 saved.importAnimations = _includeAnimations;
                 saved.importHitBoxes = _generateHitBoxes;
                 saved.importPlayerWeapons = _importPlayerWeapons;
+                saved.importViewModelWeapons = _importViewModelWeapons;
                 MdlImportSettings.DefaultModelOutputFolder = _outputFolder;
                 MdlImportSettings.SaveDefaultOptions(saved);
                 Debug.Log("[Half-Life Tools] Saved current MDL import options as defaults.");
@@ -256,8 +269,11 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
             options.importAnimations = _includeAnimations;
             options.importHitBoxes = _generateHitBoxes;
             options.importPlayerWeapons = _importPlayerWeapons;
+            options.importViewModelWeapons = _importViewModelWeapons;
             if (options.importPlayerWeapons)
                 options.pWeaponFiles = MdlImportSettings.ResolveSelectedPWeaponEntries(_mdlFilePath);
+            if (options.importViewModelWeapons)
+                options.vWeaponFiles = MdlImportSettings.ResolveSelectedVWeaponEntries(_mdlFilePath);
 
             GameObject savedPrefab = ImportMdlToPrefabAsset(
                 _mdlFilePath,

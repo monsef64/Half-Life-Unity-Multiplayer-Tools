@@ -56,7 +56,8 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 EditorGUILayout.Space(6f);
                 EditorGUILayout.LabelField("Player Weapons (p_weapons)", EditorStyles.boldLabel);
                 DrawProperty("importPlayerWeapons", "Import Player p_weapons");
-                if (GUILayout.Button("Configure Selected p_weapons (MDL Import Settings)..."))
+                DrawProperty("importViewModelWeapons", "Import Viewmodel v_weapons");
+                if (GUILayout.Button("Configure Selected p_weapons & v_weapons (MDL Settings)..."))
                     MdlImportSettingsWindow.ShowWindow();
             }
 

@@ -8,7 +8,7 @@ Each Unity plugin lives in its own self-contained folder under `Plugins/` with i
 
 | Plugin | Folder | Description |
 | --- | --- | --- |
-| **MDL Player Importer** | [`Plugins/MdlPlayerImporter`](Plugins/MdlPlayerImporter) | Imports GoldSrc (Half-Life 1) `.mdl` v10 player models with skeletal animations, hitboxes, attachments, bodygroups, optional **Player `p_weapons`** attachment/ordering, **Half-Life Tools > MDL Import Settings**, **Half-Life Tools > Player Setup** (`Root > PlayerModel` at `Y=1`), and **Legacy Diffuse** materials. |
+| **MDL Player Importer** | [`Plugins/MdlPlayerImporter`](Plugins/MdlPlayerImporter) | Imports GoldSrc (Half-Life 1) `.mdl` v10 player models with skeletal animations, hitboxes, attachments, bodygroups, optional **`p_weapons`** & first-person **`v_weapons`**, **MDL Import Settings**, **Player Setup** (`Root > PlayerModel` at `Y=1` + `v_weapons` Camera), **Skin Swapper** (bone-safe skin switching on `Root`), and **Legacy Diffuse** materials. |
 | **BSP Map Importer** | [`Plugins/BspMapImporter`](Plugins/BspMapImporter) | Imports GoldSrc (Half-Life 1) `.bsp` v30 maps with exact baked lightmaps, embedded/external WAD3 textures, 6-sided skyboxes, light brushes, occlusion chunks, entities (with optional **Include Bsp Entity script**, off by default), **Half-Life Tools > Settings**, and **Half-Life Tools > BSP Map Import Settings**. |
 
 ## Installing in Unity
