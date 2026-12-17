@@ -17,6 +17,11 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
     {
         public MdlImportOptions options = new MdlImportOptions();
 
+        private void Reset()
+        {
+            options = MdlImportSettings.LoadDefaultOptions();
+        }
+
         public override void OnImportAsset(AssetImportContext ctx)
         {
             try
@@ -45,7 +50,11 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                     }
                 }
 
-                MdlBuildResult build = MdlPlayerModelBuilder.Build(mdlData, options, AnimationUtility.SetAnimationEvents);
+                MdlImportOptions buildOptions = options != null ? options.Clone() : MdlImportSettings.LoadDefaultOptions();
+                if (buildOptions.importPlayerWeapons)
+                    buildOptions.pWeaponFiles = MdlImportSettings.ResolveSelectedPWeaponEntries(Path.GetFullPath(ctx.assetPath));
+
+                MdlBuildResult build = MdlPlayerModelBuilder.Build(mdlData, buildOptions, AnimationUtility.SetAnimationEvents);
 
                 ctx.AddObjectToAsset("root", build.Root);
                 ctx.SetMainObject(build.Root);

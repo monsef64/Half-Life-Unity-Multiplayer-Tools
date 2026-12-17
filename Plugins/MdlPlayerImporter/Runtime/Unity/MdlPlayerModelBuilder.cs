@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using HalfLifeTools.MdlPlayerImporter.Mdl;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -14,6 +15,7 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
         public List<Material> Materials { get; set; }
         public List<Mesh> Meshes { get; set; }
         public List<AnimationClip> Clips { get; set; }
+        public List<GameObject> AttachedWeapons { get; set; }
     }
 
     /// <summary>
@@ -55,15 +57,23 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
             if (options.importHitBoxes)
                 BuildHitBoxes(data, bones, scale, options.hitBoxCollidersAsTriggers);
 
-            return new MdlBuildResult
+            var result = new MdlBuildResult
             {
                 Root = root,
                 GenericAvatar = genericAvatar,
                 Textures = textures,
                 Materials = materials,
                 Meshes = meshes,
-                Clips = clips
+                Clips = clips,
+                AttachedWeapons = new List<GameObject>()
             };
+
+            if (options.importPlayerWeapons && options.pWeaponFiles != null && options.pWeaponFiles.Count > 0)
+            {
+                AttachPlayerWeapons(root, data, bones, options, scale, result, setClipEvents);
+            }
+
+            return result;
         }
 
         #region Bones
@@ -520,6 +530,262 @@ namespace HalfLifeTools.MdlPlayerImporter.Unity
                     Mathf.Abs(max.y - min.y),
                     Mathf.Abs(max.z - min.z));
             }
+        }
+
+        #endregion
+
+        #region Player p_weapons Attachment
+
+        private static void AttachPlayerWeapons(
+            GameObject playerRoot,
+            MdlData playerData,
+            Transform[] playerBones,
+            MdlImportOptions options,
+            float scale,
+            MdlBuildResult playerResult,
+            Action<AnimationClip, AnimationEvent[]> setClipEvents)
+        {
+            if (playerRoot == null || playerBones == null || playerBones.Length == 0)
+                return;
+
+            string playerModelFile = CleanObjectName(playerData.ModelName, string.Empty);
+            if (playerModelFile.StartsWith("p_", StringComparison.OrdinalIgnoreCase) ||
+                playerModelFile.StartsWith("v_", StringComparison.OrdinalIgnoreCase) ||
+                playerModelFile.StartsWith("w_", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var playerBoneLookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int b = 0; b < playerBones.Length; b++)
+            {
+                if (playerBones[b] == null)
+                    continue;
+                string key = playerBones[b].name.Trim();
+                if (!playerBoneLookup.ContainsKey(key))
+                    playerBoneLookup[key] = b;
+            }
+
+            int rHandIdx = FindRightHandBoneIndex(playerBones, playerBoneLookup);
+            int primaryAnchorIdx = rHandIdx;
+            Transform weaponsContainer = null;
+            var usedWeaponNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parser = new MdlV10Parser();
+
+            for (int i = 0; i < options.pWeaponFiles.Count; i++)
+            {
+                MdlWeaponFileEntry entry = options.pWeaponFiles[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.filePath) || !File.Exists(entry.filePath))
+                    continue;
+
+                MdlData wData;
+                try
+                {
+                    wData = parser.Parse(entry.filePath);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (wData == null || wData.IsSequenceGroupFile)
+                    continue;
+
+                var matchedWeaponToPlayer = new Dictionary<int, int>();
+                var matchedWeaponBoneIndices = new HashSet<int>();
+                if (wData.Bones != null)
+                {
+                    for (int wb = 0; wb < wData.Bones.Length; wb++)
+                    {
+                        string wbName = string.IsNullOrWhiteSpace(wData.Bones[wb].Name)
+                            ? $"bone_{wb}"
+                            : wData.Bones[wb].Name.Trim();
+                        if (playerBoneLookup.TryGetValue(wbName, out int pb))
+                        {
+                            matchedWeaponToPlayer[wb] = pb;
+                            matchedWeaponBoneIndices.Add(wb);
+                        }
+                    }
+                }
+
+                if (matchedWeaponToPlayer.Count == 0 && rHandIdx < 0)
+                    continue;
+
+                if (weaponsContainer == null)
+                {
+                    if (primaryAnchorIdx < 0)
+                    {
+                        foreach (var kvp in matchedWeaponToPlayer)
+                        {
+                            primaryAnchorIdx = kvp.Value;
+                            break;
+                        }
+                    }
+
+                    if (primaryAnchorIdx < 0 || primaryAnchorIdx >= playerBones.Length)
+                        continue;
+
+                    var containerObj = new GameObject("Weapons");
+                    containerObj.transform.SetParent(playerBones[primaryAnchorIdx], false);
+                    containerObj.transform.localPosition = Vector3.zero;
+                    containerObj.transform.localRotation = Quaternion.identity;
+                    containerObj.transform.localScale = Vector3.one;
+                    weaponsContainer = containerObj.transform;
+                }
+
+                string rawWeaponName = !string.IsNullOrWhiteSpace(entry.weaponId)
+                    ? entry.weaponId
+                    : Path.GetFileNameWithoutExtension(entry.filePath);
+                string weaponObjName = MakeUniqueName(CleanObjectName(rawWeaponName, $"p_weapon_{i}"), usedWeaponNames);
+
+                var wRoot = new GameObject(weaponObjName);
+                wRoot.transform.SetParent(weaponsContainer, false);
+                wRoot.transform.localPosition = Vector3.zero;
+                wRoot.transform.localRotation = Quaternion.identity;
+                wRoot.transform.localScale = Vector3.one;
+
+                Transform[] wBones = BuildBoneHierarchy(wRoot, wData, scale, out Transform wArmature);
+                ApplyMergedBoneTransforms(wData, wBones, playerBones, matchedWeaponToPlayer);
+
+                MdlImportOptions wOpts = options.Clone();
+                wOpts.skinFamily = 0;
+                wOpts.importHitBoxes = false;
+                wOpts.importPlayerWeapons = false;
+                wOpts.pWeaponFiles = null;
+
+                var wTextures = MdlMaterialFactory.BuildTextures(wData.Textures, wOpts);
+                var wMaterials = MdlMaterialFactory.BuildMaterials(wTextures, wData.Textures, wOpts);
+                var wMeshes = BuildBodyPartMeshes(wRoot, wData, wBones, wMaterials, wOpts, scale);
+
+                for (int m = 0; m < wMeshes.Count; m++)
+                {
+                    if (wMeshes[m] != null && !wMeshes[m].name.StartsWith(weaponObjName + "_", StringComparison.OrdinalIgnoreCase))
+                        wMeshes[m].name = $"{weaponObjName}_{wMeshes[m].name}";
+                }
+
+                if (wOpts.importAttachments)
+                    BuildAttachments(wRoot, wData, wBones, scale);
+
+                if (wOpts.importAnimations && wData.Bones != null && matchedWeaponBoneIndices.Count < wData.Bones.Length)
+                {
+                    var wClips = MdlAnimationBuilder.BuildAnimations(
+                        wRoot,
+                        wArmature,
+                        wData,
+                        wBones,
+                        wOpts,
+                        setClipEvents,
+                        matchedWeaponBoneIndices,
+                        out Avatar wAvatar);
+
+                    for (int c = 0; c < wClips.Count; c++)
+                    {
+                        if (wClips[c] != null)
+                        {
+                            wClips[c].name = $"{weaponObjName}_{wClips[c].name}";
+                            playerResult.Clips.Add(wClips[c]);
+                        }
+                    }
+
+                    if (wAvatar != null)
+                    {
+                        if (Application.isPlaying)
+                            UnityEngine.Object.Destroy(wAvatar);
+                        else
+                            UnityEngine.Object.DestroyImmediate(wAvatar);
+                    }
+                }
+
+                // Like the normal game, keep only the first weapon active initially
+                wRoot.SetActive(playerResult.AttachedWeapons.Count == 0);
+                playerResult.AttachedWeapons.Add(wRoot);
+
+                if (wTextures != null) playerResult.Textures.AddRange(wTextures);
+                if (wMaterials != null) playerResult.Materials.AddRange(wMaterials);
+                if (wMeshes != null) playerResult.Meshes.AddRange(wMeshes);
+            }
+        }
+
+        private static void ApplyMergedBoneTransforms(
+            MdlData wData,
+            Transform[] wBones,
+            Transform[] playerBones,
+            Dictionary<int, int> matchedWeaponToPlayer)
+        {
+            if (wBones == null || wBones.Length == 0 || wData.Bones == null)
+                return;
+
+            if (matchedWeaponToPlayer == null || matchedWeaponToPlayer.Count == 0)
+            {
+                for (int wb = 0; wb < wBones.Length && wb < wData.Bones.Length; wb++)
+                {
+                    if (wData.Bones[wb].Parent < 0)
+                    {
+                        wBones[wb].localPosition = Vector3.zero;
+                        wBones[wb].localRotation = Quaternion.identity;
+                    }
+                }
+                return;
+            }
+
+            // Apply matched player bone world transforms in parent-before-child order (GoldSrc StudioMergeBones)
+            var applied = new bool[wBones.Length];
+            for (int pass = 0; pass < wBones.Length; pass++)
+            {
+                bool changed = false;
+                for (int wb = 0; wb < wBones.Length && wb < wData.Bones.Length; wb++)
+                {
+                    if (applied[wb])
+                        continue;
+
+                    int parentWb = wData.Bones[wb].Parent;
+                    if (parentWb >= 0 && parentWb < wBones.Length && parentWb != wb && !applied[parentWb])
+                        continue;
+
+                    if (matchedWeaponToPlayer.TryGetValue(wb, out int pb) && pb >= 0 && pb < playerBones.Length)
+                    {
+                        wBones[wb].SetPositionAndRotation(playerBones[pb].position, playerBones[pb].rotation);
+                    }
+
+                    applied[wb] = true;
+                    changed = true;
+                }
+                if (!changed)
+                    break;
+            }
+        }
+
+        private static int FindRightHandBoneIndex(Transform[] bones, Dictionary<string, int> boneLookup)
+        {
+            string[] candidates =
+            {
+                "Bip01 R Hand",
+                "Bip01 R_Hand",
+                "Bip01_R_Hand",
+                "ValveBiped.Bip01_R_Hand",
+                "R Hand",
+                "R_Hand",
+                "Hand_R",
+                "RightHand",
+                "Right_Hand",
+                "weapon_hand"
+            };
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (boneLookup.TryGetValue(candidates[i], out int idx))
+                    return idx;
+            }
+
+            for (int b = 0; b < bones.Length; b++)
+            {
+                if (bones[b] == null) continue;
+                string lower = bones[b].name.ToLowerInvariant();
+                if (lower.Contains("r hand") || lower.Contains("r_hand") || lower.Contains("righthand"))
+                    return b;
+            }
+
+            return -1;
         }
 
         #endregion

@@ -1,6 +1,6 @@
 {
   "name": "com.halflifetools.bsp-map-importer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "Half-Life BSP Map Importer",
   "description": "Unity plugin for importing GoldSrc (Half-Life 1) .bsp v30 maps with all entities, exact baked lightmaps, WAD3 textures, skyboxes, and a Half-Life folder Settings window.",
   "unity": "2020.3",

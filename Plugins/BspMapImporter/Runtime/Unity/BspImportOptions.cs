@@ -71,8 +71,11 @@ namespace HalfLifeTools.BspMapImporter.Unity
         public bool applySkyboxToScene = true;
 
         [Header("Entities")]
-        [Tooltip("Imports all BSP entities from LUMP_ENTITIES (brush entities and point entities with BspEntity metadata).")]
+        [Tooltip("Imports all BSP entities from LUMP_ENTITIES (brush entities and point entities).")]
         public bool importEntities = true;
+
+        [Tooltip("Attaches the BspEntity runtime metadata script component to the map root and imported entities (off by default).")]
+        public bool includeBspEntityScript = false;
 
         [Tooltip("Also creates Unity Light components for light / light_spot / light_environment entities (off by default because BSP lightmaps are already baked).")]
         public bool createUnityLightsForLightEntities = false;

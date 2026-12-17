@@ -21,6 +21,11 @@ namespace HalfLifeTools.BspMapImporter.Editor
     {
         public BspImportOptions options = new BspImportOptions();
 
+        private void Reset()
+        {
+            options = HalfLifeToolsSettings.LoadBspImportOptions();
+        }
+
         public override void OnImportAsset(AssetImportContext ctx)
         {
             string fullPath = Path.GetFullPath(ctx.assetPath);

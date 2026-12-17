@@ -32,6 +32,10 @@ namespace HalfLifeTools.BspMapImporter.Editor
                 EditorGUILayout.PropertyField(opts, true);
             }
 
+            EditorGUILayout.Space(4f);
+            if (GUILayout.Button("Open BSP Map Import Settings..."))
+                BspMapImportSettingsWindow.ShowWindow();
+
             serializedObject.ApplyModifiedProperties();
             ApplyRevertGUI();
         }

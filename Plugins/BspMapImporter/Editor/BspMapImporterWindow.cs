@@ -35,6 +35,7 @@ namespace HalfLifeTools.BspMapImporter.Editor
         private void OnEnable()
         {
             _outputFolder = HalfLifeToolsSettings.DefaultMapOutputFolder;
+            _options = HalfLifeToolsSettings.LoadBspImportOptions();
         }
 
         private void OnGUI()
@@ -182,6 +183,9 @@ namespace HalfLifeTools.BspMapImporter.Editor
             _options.importEntities = EditorGUILayout.Toggle("Import All Entities", _options.importEntities);
             if (_options.importEntities)
             {
+                _options.includeBspEntityScript = EditorGUILayout.Toggle(
+                    "Include Bsp Entity script",
+                    _options.includeBspEntityScript);
                 _options.createUnityLightsForLightEntities = EditorGUILayout.Toggle(
                     "Create Unity Lights for light*",
                     _options.createUnityLightsForLightEntities);
@@ -195,6 +199,18 @@ namespace HalfLifeTools.BspMapImporter.Editor
                         _options.importEntityModelAnimations);
                 }
             }
+
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Save as Default Settings"))
+            {
+                HalfLifeToolsSettings.DefaultMapOutputFolder = _outputFolder;
+                HalfLifeToolsSettings.SaveBspImportOptions(_options);
+                Debug.Log("[Half-Life Tools] Saved current BSP map import options as defaults.");
+            }
+            if (GUILayout.Button("Map Settings...", GUILayout.Width(110f)))
+                BspMapImportSettingsWindow.ShowWindow();
+            EditorGUILayout.EndHorizontal();
 
             EditorGUILayout.Space(12f);
 

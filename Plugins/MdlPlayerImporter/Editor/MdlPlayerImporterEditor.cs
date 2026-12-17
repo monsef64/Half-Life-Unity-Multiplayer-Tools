@@ -52,6 +52,12 @@ namespace HalfLifeTools.MdlPlayerImporter.Editor
                 DrawProperty("importHitBoxes", "Generate Hitboxes");
                 DrawProperty("hitBoxCollidersAsTriggers", "HitBox Colliders As Triggers");
                 DrawProperty("importAttachments", "Import Attachments");
+
+                EditorGUILayout.Space(6f);
+                EditorGUILayout.LabelField("Player Weapons (p_weapons)", EditorStyles.boldLabel);
+                DrawProperty("importPlayerWeapons", "Import Player p_weapons");
+                if (GUILayout.Button("Configure Selected p_weapons (MDL Import Settings)..."))
+                    MdlImportSettingsWindow.ShowWindow();
             }
 
             EditorGUILayout.Space(8f);
